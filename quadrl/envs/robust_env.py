@@ -31,11 +31,32 @@ wind estimate across waypoints).
 Observation layout (one row): HoverEnv's ``[rel_pos(3), rpy(3), vel(3), ang_vel(3),
 action buffer (ctrl_freq // 2 x 4)]`` followed by ``[integral(3), errors(3k)]``.
 At the defaults that is 12 + 24*4 + 3 = 111 entries.
+
+Optional smoothness / precision shaping (``SmoothnessMixin``, ``smooth_weights``)
+---------------------------------------------------------------------------------
+``smooth_weights=None`` (the default) leaves the reward exactly as in HoverEnv /
+WaypointEnv, so the Phase 3 models and results reproduce. With a
+:class:`SmoothWeights` (e.g. ``SMOOTH_PRESET``, used by ``train_robust.py --smooth``)
+these terms are *added* to the base reward every control step::
+
+    u_t   = ACTION_SCALE * a_t                       # command, as a fraction of hover RPM
+    r    -= rate      * ||u_t - u_{t-1}||_2           # action rate
+    r    -= jerk      * ||u_t - 2 u_{t-1} + u_{t-2}||_2  # second difference ("jerk")
+    r    -= tilt      * (|roll| + |pitch|)             # [rad], on top of HoverEnv's 0.1
+    r    -= spin      * ||omega||                      # [rad/s], on top of HoverEnv's 0.01
+    r    += precision * exp(-dist / precision_scale)   # sharp bonus within a few cm of the target
+
+The action terms are in physical units (fraction of hover RPM), so the same weights
+mean the same thing at any ``action_scale``. Both read only the commanded actions,
+which the observation's action buffer already contains, so the reward stays a
+function of the observed history (no hidden filter state). ``smooth_scale`` (set with
+``set_smooth_scale``, e.g. by a training curriculum) multiplies all five terms.
 """
 
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import asdict, dataclass
 
 import numpy as np
 from gymnasium import spaces
@@ -46,6 +67,24 @@ from quadrl.envs.waypoint_env import WaypointEnv
 #: Phase 3 defaults.
 ROBUST_ACTION_SCALE = 0.25
 ROBUST_CTRL_FREQ = 48
+
+
+@dataclass(frozen=True)
+class SmoothWeights:
+    """Weights of the optional smoothness / precision reward terms (see the module docstring)."""
+
+    rate: float = 0.0  # per unit ||delta u||, u = fraction of hover RPM
+    jerk: float = 0.0  # per unit ||second difference of u||
+    tilt: float = 0.0  # extra, per rad of |roll| + |pitch|
+    spin: float = 0.0  # extra, per rad/s of ||body rate||
+    precision: float = 0.0  # bonus at the target
+    precision_scale: float = 0.03  # m, decay length of the precision bonus
+
+
+#: Shaping used for ``models/hover_smooth_ppo.zip`` (see docs/smoothness_notes.md). For the Phase 3
+#: robust policy (mean |delta u| ~ 20% hover RPM per step) the rate + jerk terms cost ~0.5-1 per step,
+#: about as much as the distance reward; a policy that moves the motors by ~1% per step pays ~0.03.
+SMOOTH_PRESET = SmoothWeights(rate=1.0, jerk=0.5, tilt=0.1, spin=0.01, precision=0.5, precision_scale=0.03)
 
 
 class ErrorIntegralMixin:
@@ -127,14 +166,56 @@ class ErrorIntegralMixin:
         return {**base, "action_scale": self.ACTION_SCALE, "integral_obs": self.INTEGRAL_OBS}
 
 
-class RobustHoverEnv(ErrorIntegralMixin, HoverEnv):
+class SmoothnessMixin:
+    """Adds the optional :class:`SmoothWeights` terms to the env's reward (off by default)."""
+
+    def __init__(self, *args, smooth_weights: SmoothWeights | None = None, smooth_scale: float = 1.0, **kwargs):
+        self.SMOOTH_WEIGHTS = smooth_weights
+        self.smooth_scale = float(smooth_scale)
+        super().__init__(*args, **kwargs)
+
+    def set_smooth_scale(self, scale: float) -> None:
+        """Multiply all shaping terms by ``scale`` (used to ramp them in during training)."""
+        self.smooth_scale = float(scale)
+
+    def smooth_terms(self) -> dict:
+        """The shaping terms of the current step (signed, already weighted, before ``smooth_scale``)."""
+        w = self.SMOOTH_WEIGHTS
+        if w is None:
+            return {}
+        buf = self.action_buffer
+        u = [self.ACTION_SCALE * np.asarray(buf[-k], dtype=float).reshape(-1) for k in (1, 2, 3)]
+        s = self._getDroneStateVector(0)
+        pos, rpy, ang_vel = s[0:3], s[7:10], s[13:16]
+        dist = float(np.linalg.norm(np.asarray(self.TARGET_POS) - pos))
+        return {
+            "rate": -w.rate * float(np.linalg.norm(u[0] - u[1])),
+            "jerk": -w.jerk * float(np.linalg.norm(u[0] - 2 * u[1] + u[2])),
+            "tilt": -w.tilt * float(abs(rpy[0]) + abs(rpy[1])),
+            "spin": -w.spin * float(np.linalg.norm(ang_vel)),
+            "precision": w.precision * float(np.exp(-dist / w.precision_scale)),
+        }
+
+    def _computeReward(self) -> float:
+        r = super()._computeReward()
+        if self.SMOOTH_WEIGHTS is None:
+            return r
+        return float(r + self.smooth_scale * sum(self.smooth_terms().values()))
+
+    def trajectory_extras(self) -> dict:
+        base = getattr(super(), "trajectory_extras", lambda: {})()
+        w = self.SMOOTH_WEIGHTS
+        return {**base, "smooth_weights": None if w is None else asdict(w)}
+
+
+class RobustHoverEnv(SmoothnessMixin, ErrorIntegralMixin, HoverEnv):
     """HoverEnv with +/-25% RPM authority, 48 Hz control and an error-integral observation."""
 
     def __init__(self, *args, action_scale: float = ROBUST_ACTION_SCALE, ctrl_freq: int = ROBUST_CTRL_FREQ, **kwargs):
         super().__init__(*args, action_scale=action_scale, ctrl_freq=ctrl_freq, **kwargs)
 
 
-class RobustWaypointEnv(ErrorIntegralMixin, WaypointEnv):
+class RobustWaypointEnv(SmoothnessMixin, ErrorIntegralMixin, WaypointEnv):
     """WaypointEnv with the same additions as :class:`RobustHoverEnv`."""
 
     def __init__(self, *args, action_scale: float = ROBUST_ACTION_SCALE, ctrl_freq: int = ROBUST_CTRL_FREQ, **kwargs):

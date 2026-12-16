@@ -18,6 +18,10 @@ clipped to that same +/-25% authority. This shows what robustness costs in
 nominal accuracy and settle time. The table is then written to
 results/pid_comparison_phase3.md (the figure stays the Phase 1 three-way plot).
 
+``--smooth-model models/hover_smooth_ppo.zip`` (needs ``--robust-model``) adds the
+smoothness-shaped policy as a third Phase 3 row ("PPO smooth") and a column with the
+smoothness in % of hover RPM; the table goes to results/pid_comparison_phase3b.md.
+
 Outputs: results/pid_comparison.md, results/pid_comparison.png and
 results/trajectories/hover_{ppo,pid,pid_full}_seed{N}.npz.
 """
@@ -60,7 +64,7 @@ def fmt(values, scale=1.0, digits=1) -> str:
     return f"{v.mean():.{digits}f} ± {v.std():.{digits}f}"
 
 
-def summary_row(name: str, metrics: list[dict]) -> str:
+def summary_row(name: str, metrics: list[dict], pct: bool = False) -> str:
     n = len(metrics)
     ok = [m for m in metrics if not m["crashed"]]
     settled = [m["settle_time_s"] for m in ok if m["settle_time_s"] is not None]
@@ -70,6 +74,7 @@ def summary_row(name: str, metrics: list[dict]) -> str:
         f"| {fmt([m['rms_err_m'] for m in ok], 100, 2)} | {fmt([m['max_tilt_deg'] for m in ok])} "
         f"| {100 * (n - len(ok)) / n:.0f}% ({n - len(ok)}/{n}) "
         f"| {fmt([m['action_smoothness'] for m in ok], digits=3)} |"
+        + (f" {fmt([m['action_smoothness'] * 5 for m in ok], digits=2)} |" if pct else "")
     )
 
 
@@ -80,6 +85,7 @@ def main() -> None:
     ap.add_argument("--episode-len", type=float, default=15.0)
     ap.add_argument("--out", default="results")
     ap.add_argument("--robust-model", default=None, help="also evaluate this RobustHoverEnv PPO policy (Phase 3)")
+    ap.add_argument("--smooth-model", default=None, help="with --robust-model: also evaluate the smoothness-shaped policy")
     args = ap.parse_args()
     out = Path(args.out)
     seeds = list(range(args.seeds))
@@ -97,6 +103,9 @@ def main() -> None:
              PPOController(args.robust_model, name="PPO robust")),
             ("PID, clipped to ±25% RPM (48 Hz)", "pid25", RobustHoverEnv, PIDController(clip=True, name="PID ±25%")),
         ]
+        if args.smooth_model:
+            runs.insert(-1, ("PPO smooth (robust + smoothness shaping)", "ppo_smooth", RobustHoverEnv,
+                             PPOController(args.smooth_model, name="PPO smooth")))
     trajs: dict[str, list[dict]] = {}
     for label, tag, env_cls, ctrl in runs:
         env = env_cls(episode_len_sec=args.episode_len)
@@ -121,9 +130,9 @@ def main() -> None:
         f"{args.episode_len:.0f} s episodes, mean ± std over episodes.",
         "",
         "| Controller | Settle time [s] | Steady-state mean error [cm] | RMS error [cm] "
-        "| Max tilt [deg] | Crash rate | Action smoothness |",
-        "|---|---|---|---|---|---|---|",
-        *(summary_row(k, v) for k, v in metrics.items()),
+        "| Max tilt [deg] | Crash rate | Action smoothness |" + (" Smoothness [% hover RPM] |" if args.smooth_model else ""),
+        "|---|---|---|---|---|---|---|" + ("---|" if args.smooth_model else ""),
+        *(summary_row(k, v, bool(args.smooth_model)) for k, v in metrics.items()),
         "",
         "- *Settle time*: first time after which the drone stays within 10 cm of the target.",
         "- *Steady-state error*: distance to target after the first 3 s (mean and RMS); "
@@ -140,8 +149,9 @@ def main() -> None:
     print("\n" + table)
     out.mkdir(parents=True, exist_ok=True)
     if args.robust_model:
-        (out / "pid_comparison_phase3.md").write_text(table + "\n")
-        print(f"\nwrote {out / 'pid_comparison_phase3.md'}")
+        name = "pid_comparison_phase3b.md" if args.smooth_model else "pid_comparison_phase3.md"
+        (out / name).write_text(table + "\n")
+        print(f"\nwrote {out / name}")
         return
     (out / "pid_comparison.md").write_text(table + "\n")
 
