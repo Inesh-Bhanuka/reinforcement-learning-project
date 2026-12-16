@@ -62,6 +62,12 @@ pytest            # quick environment sanity checks
 On Windows, PyBullet may need the
 [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) to compile.
 
+If `--subproc` training on Windows stops with `EOFError` or
+`Unhandled exception caught in c10/util/AbortHandler.h`, the workers have most likely run out
+of memory. `train_hover.py` limits OpenBLAS to one thread on Windows to keep each worker small
+(about 0.3 GB instead of 1.2 GB on a 16-thread CPU); if it still happens, close other programs
+or lower `--n-envs`.
+
 ## Phase 1: hover
 
 ### The environment

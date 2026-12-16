@@ -10,8 +10,19 @@ Examples
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 import time
 from pathlib import Path
+
+# On Windows, NumPy and SciPy each load their own OpenBLAS, which commits ~30 MB
+# per thread up front: ~1 GB per process on a 16-thread CPU. With --subproc every
+# worker pays that, and once the system's commit limit is hit PyBullet dies with
+# an uncaught C++ exception (seen here as EOFError). The envs do no heavy linear
+# algebra, so one BLAS thread is enough. This must run before NumPy is imported;
+# the workers inherit it. PyTorch's own threading is not affected.
+if sys.platform == "win32":
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import EvalCallback
