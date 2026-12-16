@@ -169,6 +169,20 @@ def extract_hover(raw: Path) -> dict | None:
     return out if out["ppo"] else None
 
 
+WP_NAMES = {"ft": "Fine-tuned from hover", "scratch": "From scratch"}
+
+
+def extract_waypoint(raw: Path) -> dict | None:
+    ev = _load(raw / "waypoint_eval.json")
+    if not ev:
+        return None
+    out: dict = {}
+    for label, s in ev.items():  # labels like "ft_s0", "scratch_s2", "committed_ft"
+        out[label] = {k: s[k] for k in ("episodes", "waypoints_reached", "waypoints_total", "reach_rate",
+                                        "completion_rate", "mean_completion_time_s", "crash_rate")}
+    return out
+
+
 def _int_keys(d):
     """JSON turns int keys into strings: undo that for seed and step keys."""
     if isinstance(d, dict):
@@ -303,6 +317,30 @@ def hover_md(h: dict) -> list[str]:
     return L + [""]
 
 
+def waypoint_md(wp: dict) -> list[str]:
+    n = next(iter(wp.values()))["episodes"]
+    L = ["## Waypoints: fine-tune from hover vs from scratch (`train_waypoint.py`, 1M steps, `best_model.zip`)", "",
+         f"`eval_waypoint.py --seeds {n}` ({n} courses, same courses for every policy).", "",
+         "| Policy | Training seed | Waypoints reached | Courses completed | Time to finish [s] | Crash rate |",
+         "|---|---|---|---|---|---|"]
+    for kind, name in WP_NAMES.items():
+        labels = sorted(k for k in wp if k.startswith(kind + "_s"))
+        for k in labels:
+            r = wp[k]
+            L.append(f"| {name} | {k.split('_s')[-1]} | {r['reach_rate'] * 100:.1f}% | {r['completion_rate'] * 100:.0f}% | "
+                     f"{fmt(r['mean_completion_time_s'], 1)} | {r['crash_rate'] * 100:.0f}% |")
+        if len(labels) > 1:
+            col = lambda key: [wp[k][key] for k in labels]  # noqa: E731
+            L.append(f"| **{name}, mean ± std** | {len(labels)} seeds | {fmt_ms(col('reach_rate'), 1, 100)}% | "
+                     f"{fmt_ms(col('completion_rate'), 0, 100)}% | {fmt_ms(col('mean_completion_time_s'), 1)} | "
+                     f"{fmt_ms(col('crash_rate'), 0, 100)}% |")
+    for k in sorted(k for k in wp if k.startswith("committed")):
+        r = wp[k]
+        L.append(f"| committed model ({k.removeprefix('committed_')}) | 0 | {r['reach_rate'] * 100:.1f}% | "
+                 f"{r['completion_rate'] * 100:.0f}% | {fmt(r['mean_completion_time_s'], 1)} | {r['crash_rate'] * 100:.0f}% |")
+    return L + [""]
+
+
 # --------------------------------------------------------------------------- figures
 def style_axes(ax) -> None:
     ax.spines[["top", "right"]].set_visible(False)
@@ -363,7 +401,8 @@ def fig_race_times(race: dict, path: Path) -> None:
         axes[0, col].set_ylim(-5, 108)
         axes[0, col].set_title(f"{t}: races finished (20 per seed)", color=TEXT, fontsize=10.5, loc="left")
         axes[1, col].set_title(f"{t}: 2-lap race time (finished races)", color=TEXT, fontsize=10.5, loc="left")
-        axes[1, col].set_ylim(bottom=0)
+        top = max([ev[n][t]["race_time"] for n in ev if ev[n][t]["race_time"] is not None], default=10)
+        axes[1, col].set_ylim(0, top * 1.12)
         axes[0, col].set_ylabel("finished [%]")
         axes[1, col].set_ylabel("race time [s]")
         for ax in axes[:, col]:
@@ -433,7 +472,8 @@ def main(argv=None) -> None:
     if args.from_data:
         data = _int_keys(json.loads(args.from_data.read_text()))
     else:
-        data = {"race": extract_race(args.raw), "smooth": extract_smooth(args.raw), "hover": extract_hover(args.raw)}
+        data = {"race": extract_race(args.raw), "smooth": extract_smooth(args.raw), "hover": extract_hover(args.raw),
+                "waypoint": extract_waypoint(args.raw)}
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "seeds_data.json").write_text(json.dumps(data, indent=1))
         data = _int_keys(json.loads((args.out / "seeds_data.json").read_text()))
@@ -452,6 +492,8 @@ def main(argv=None) -> None:
         md += smooth_md(data["smooth"])
     if data["hover"]:
         md += hover_md(data["hover"])
+    if data.get("waypoint"):
+        md += waypoint_md(data["waypoint"])
     if data["smooth"] or data["hover"]:
         fig_hover(data["smooth"], data["hover"], args.out / "hover_seeds_summary.png")
     (args.out / "seeds_summary.md").write_text("\n".join(md))

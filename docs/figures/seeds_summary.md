@@ -8,6 +8,7 @@ Checkpoint selection (`eval_race.py --select`, 15 nominal episodes per track, se
 
 | Run | Training seed | Selected checkpoint | Finish rate (selection) | Gates passed (selection) | Race time (selection) [s] |
 |---|---|---|---|---|---|
+| PPO fine-tune | 0 | 0.75M | 100% | 100% | 11.44 |
 | PPO fine-tune | 1 | 0.75M | 100% | 100% | 10.92 |
 | PPO fine-tune | 2 | 1.00M | 100% | 100% | 10.97 |
 | PPO from scratch | 0 | 1.00M | 40% | 65% | – |
@@ -61,20 +62,22 @@ Under the mild perturbation (`eval_race.py --dr`, `RACE_DR`, 10 episodes per tra
 
 Finish rate vs training steps (selection episodes, mean over both tracks; mean [min–max] over seeds):
 
-| Steps | PPO fine-tune (2 seeds) | PPO from scratch (3 seeds) |
+| Steps | PPO fine-tune (3 seeds) | PPO from scratch (3 seeds) |
 |---|---|---|
-| 0.25M | 75% [50–100] | 0% [0–0] |
+| 0.25M | 67% [50–100] | 0% [0–0] |
 | 0.50M | 100% [100–100] | 0% [0–0] |
-| 0.75M | 75% [50–100] | 0% [0–0] |
-| 1.00M | 100% [100–100] | 13% [0–40] |
-| 1.25M | 75% [60–90] | 11% [0–33] |
+| 0.75M | 83% [50–100] | 0% [0–0] |
+| 1.00M | 86% [57–100] | 13% [0–40] |
+| 1.25M | 67% [50–90] | 11% [0–33] |
 
 ## Smooth robust hover (`train_robust.py --smooth`)
 
 | Training seed | Checkpoint | DR crashes (80) | DR error [cm] | Grid crash rate | Grid mean error [cm] | Worst cell [cm] | Grid smoothness [%] | Motor sweep crashes | Nominal error [cm] | Nominal settle [s] | Nominal smoothness [%] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 0 | models/hover_smooth_ppo | 2/80 | 2.26 | 0.0% | 1.58 | 2.87 | 0.10 | 0% | 0.75 | 1.36 | 0.10 |
-| **mean ± std** | | 2.0 ± 0.0 | 2.26 ± 0.00 | 0.0 ± 0.0% | 1.58 ± 0.00 | 2.87 ± 0.00 | 0.10 ± 0.00 | 0 ± 0% | 0.75 ± 0.00 | 1.36 ± 0.00 | 0.10 ± 0.00 |
+| 1 | hover_smooth_s1_20261216-200936/model_2250000_steps | 3/80 | 2.14 | –% | – | – | – | –% | 0.60 | 1.52 | 0.31 |
+| 2 | hover_smooth_s2_20261216-200936/model_4000000_steps | 1/80 | 2.66 | –% | – | – | – | –% | 0.76 | 1.02 | 0.56 |
+| **mean ± std** | | 2.0 ± 1.0 | 2.35 ± 0.28 | 0.0 ± 0.0 (1/3 seeds)% | 1.58 ± 0.00 (1/3 seeds) | 2.87 ± 0.00 (1/3 seeds) | 0.10 ± 0.00 (1/3 seeds) | 0 ± 0 (1/3 seeds)% | 0.70 ± 0.09 | 1.30 ± 0.26 | 0.32 ± 0.23 |
 
 References (do not depend on the smooth policy's training seed):
 
@@ -93,6 +96,8 @@ PID ±25% on the nominal hover (20 seeds): error 1.61 cm, settle 2.94 s, smoothn
 | Controller | Training seed | Crashes | Settle [s] | Steady-state error [cm] | Max tilt [deg] | Smoothness [%] |
 |---|---|---|---|---|---|---|
 | PPO | 0 | 0/20 | 1.41 | 0.32 | 9.4 | 0.162 |
-| **PPO mean ± std** | 1 seeds | 0.0 ± 0.0 | 1.41 ± 0.00 | 0.32 ± 0.00 | 9.4 ± 0.0 | 0.162 ± 0.000 |
+| PPO | 1 | 0/20 | 1.45 | 0.49 | 10.2 | 0.612 |
+| PPO | 2 | 0/20 | 1.42 | 0.34 | 8.6 | 1.138 |
+| **PPO mean ± std** | 3 seeds | 0.0 ± 0.0 | 1.43 ± 0.02 | 0.38 ± 0.09 | 9.4 ± 0.8 | 0.637 ± 0.488 |
 | PID ±5% | – | 0/20 | 3.01 | 1.76 | 5.2 | 4.599 |
 | PID full | – | 1/20 | 0.94 | 1.98 | 27.2 | 7.805 |
