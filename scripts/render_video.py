@@ -134,7 +134,12 @@ def draw_hud(img: Image.Image, trajs, idxs, time: float, dists, s: int, plot: bo
         y = pad + (27 + 18 * k) * s
         d.rounded_rectangle([pad + 8 * s, y + 3 * s, pad + 18 * s, y + 13 * s], radius=2 * s, fill=viz.hex_to_rgb(col))
         d.text((pad + 24 * s, y), f"{name[:18]:<18}", fill=(25, 25, 25, 255), font=f)
-        d.text((pad + 140 * s, y), f"err {err:5.3f} m", fill=(102, 102, 102, 255), font=f)
+        gp = viz.gates_passed(trajs[k])
+        if gp is not None:  # gate race: gates passed instead of the distance to the next gate
+            total = trajs[k]["meta"].get("gates_total", len(trajs[k]["meta"]["gates"]))
+            d.text((pad + 140 * s, y), f"gates {gp[idxs[k]]:2d}/{total}", fill=(102, 102, 102, 255), font=f)
+        else:
+            d.text((pad + 140 * s, y), f"err {err:5.3f} m", fill=(102, 102, 102, 255), font=f)
 
     if not plot:
         return

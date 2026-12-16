@@ -62,6 +62,19 @@ def distance_to_target(traj: dict) -> np.ndarray:
     return np.linalg.norm(traj["pos"] - traj["target"], axis=1)
 
 
+def gates_passed(traj: dict) -> np.ndarray | None:
+    """Gate-race trajectories: gates passed at each row (the target jumps at each pass), else None."""
+    m = traj["meta"]
+    if not m.get("gates"):
+        return None
+    tgt = np.asarray(traj["target"])
+    jumps = np.concatenate([[0], np.any(np.abs(np.diff(tgt, axis=0)) > 1e-6, axis=1).astype(int)])
+    count = np.cumsum(jumps)
+    if m.get("finished"):
+        count[-1] += 1  # the last pass ends the episode without moving the target
+    return count
+
+
 def tilt_deg(traj: dict) -> np.ndarray:
     """Angle between body z-axis and world z-axis, in degrees."""
     r, p = traj["rpy"][:, 0], traj["rpy"][:, 1]

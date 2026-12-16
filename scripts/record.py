@@ -9,6 +9,11 @@
         --robust-model "PPO robust=models/hover_robust_ppo.zip" --pid-robust \
         --mass 1.1 --wind 1.0 --seeds 0 --episode-len 15 --prefix windy
 
+    # Phase 2: gate racing (GateRaceEnv); PPO racer vs the tuned PID racer
+    python scripts/record.py --env race --track figure8 --model "PPO racer=models/race_ppo.zip" --pid --seeds 0
+
+``--env race`` flies every controller in GateRaceEnv (``--track``, ``--laps``); ``--pid``
+there means the PID racer (``quadrl.baselines.race_pid``, tuned ``PID_BEST`` settings).
 ``--robust-model`` policies (and ``--pid-robust``) fly RobustHoverEnv /
 RobustWaypointEnv (+/-25% RPM, 48 Hz, error-integral observation). Any of
 ``--mass``, ``--wind``, ``--motor-tau-ms``, ``--motor-delay-ms`` wraps every env
@@ -48,9 +53,15 @@ def parse_seeds(items: list[str]) -> list[int]:
     return seeds
 
 
-def make_env(kind: str, episode_len: float | None, robust: bool = False, randomization=None):
+def make_env(kind: str, episode_len: float | None, robust: bool = False, randomization=None,
+             track: str = "circle", laps: int = 2):
     kwargs = {} if episode_len is None else {"episode_len_sec": episode_len}
-    if kind == "hover":
+    if kind == "race":
+        from quadrl.envs import GateRaceEnv
+
+        cls = GateRaceEnv
+        kwargs.update(track=track, laps=laps)
+    elif kind == "hover":
         from quadrl.envs import HoverEnv, RobustHoverEnv
 
         cls = RobustHoverEnv if robust else HoverEnv
@@ -111,7 +122,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--pid", action="store_true", help="also roll out the PID baseline")
     p.add_argument("--pid-robust", action="store_true",
                    help="also roll out the PID clipped to the robust env's +/-25%% authority")
-    p.add_argument("--env", choices=["hover", "waypoint"], default="hover")
+    p.add_argument("--env", choices=["hover", "waypoint", "race"], default="hover")
+    p.add_argument("--track", default="circle", help="--env race: track name (circle, figure8)")
+    p.add_argument("--laps", type=int, default=2, help="--env race: number of laps")
     p.add_argument("--seeds", nargs="+", default=["0"], help="e.g. 0 1 2, 0,1,2 or 0-4")
     p.add_argument("--episode-len", type=float, default=None, help="episode length in seconds (env default if omitted)")
     p.add_argument("--max-steps", type=int, default=None, help="cap on control steps per episode")
@@ -135,9 +148,13 @@ def main(argv: list[str] | None = None) -> None:
 
     controllers = [(ppo(spec), False) for spec in args.model]
     controllers += [(ppo(spec), True) for spec in args.robust_model]
-    if args.pid:
+    if args.env == "race" and (args.pid or args.pid_robust):
+        from quadrl.baselines.race_pid import PID_BEST, RacePIDController
+
+        controllers.append((RacePIDController(**PID_BEST, name="PID racer"), True))
+    elif args.pid:
         controllers.append((make_pid(), False))
-    if args.pid_robust:
+    if args.pid_robust and args.env != "race":
         controllers.append((make_pid("PID ±25%"), True))
     if not controllers:
         p.error("nothing to record: pass --model/--robust-model PATH and/or --pid/--pid-robust")
@@ -145,11 +162,14 @@ def main(argv: list[str] | None = None) -> None:
     cfg = perturbation_config(args)
     envs = {}
     out = Path(args.out)
-    prefix = args.prefix or args.env
+    prefix = args.prefix or (f"race_{args.track}" if args.env == "race" else args.env)
+    if args.env == "race":  # one env for every controller
+        controllers = [(c, True) for c, _ in controllers]
     try:
         for ctrl, robust in controllers:
             if robust not in envs:
-                envs[robust] = make_env(args.env, args.episode_len, robust=robust, randomization=cfg)
+                envs[robust] = make_env(args.env, args.episode_len, robust=robust, randomization=cfg,
+                                        track=args.track, laps=args.laps)
             env = envs[robust]
             for seed in parse_seeds(args.seeds):
                 traj = run_episode(env, ctrl, seed=seed, max_steps=args.max_steps)
@@ -157,6 +177,11 @@ def main(argv: list[str] | None = None) -> None:
                 path = out / f"{prefix}_{tag}_seed{seed}.npz"
                 save_trajectory(traj, path)
                 m = tracking_metrics(traj)
+                if args.env == "race":
+                    mt = traj["meta"]
+                    print(f"{path}  gates={mt['gates_passed']}/{mt['gates_total']}  finished={mt['finished']}  "
+                          f"crashed={mt['crashed']}  lap_times={[round(x, 2) for x in mt['lap_times']]}")
+                    continue
                 print(f"{path}  steps={len(traj['t'])}  crashed={m['crashed']}  "
                       f"mean_err={m['mean_err_m']:.3f} m  settle={m['settle_time_s']}")
     finally:

@@ -24,7 +24,7 @@ function normalise(raw, i) {
     controller: raw.controller ?? '?', seed: raw.seed, env: raw.env ?? '', crashed: !!raw.crashed,
     t: Float32Array.from(raw.t), pos: flat(raw.pos, 3), quat: flat(raw.quat, 4), target: flat(raw.target, 3),
     waypoints: raw.waypoints || [], gates: raw.gates || [], metrics: raw.metrics || {}, visible: true,
-    perturbation: raw.perturbation || null,
+    perturbation: raw.perturbation || null, race: raw.race || null,
   };
   tr.dist = raw.dist ? Float32Array.from(raw.dist) : Float32Array.from({ length: n }, (_, k) => Math.hypot(
     tr.pos[3 * k] - tr.target[3 * k], tr.pos[3 * k + 1] - tr.target[3 * k + 1], tr.pos[3 * k + 2] - tr.target[3 * k + 2]));
@@ -304,8 +304,9 @@ function buildLegend() {
   root.innerHTML = '';
   state.trajs.forEach((tr) => {
     const m = tr.metrics || {};
-    const meta = [tr.env, m.mean_err_m != null ? `mean err ${(+m.mean_err_m).toFixed(3)} m` : null,
-      m.settle_time_s != null ? `settles ${(+m.settle_time_s).toFixed(2)} s` : null].filter(Boolean).join(' · ');
+    const meta = (tr.race ? [tr.env, `${tr.race.track} · ${tr.race.laps} laps`] : [tr.env,
+      m.mean_err_m != null ? `mean err ${(+m.mean_err_m).toFixed(3)} m` : null,
+      m.settle_time_s != null ? `settles ${(+m.settle_time_s).toFixed(2)} s` : null]).filter(Boolean).join(' · ');
     const el = document.createElement('div');
     el.className = 'traj';
     el.innerHTML = `
@@ -320,6 +321,7 @@ function buildLegend() {
         <dt>position</dt><dd data-k="pos">–</dd>
         <dt>error to target</dt><dd data-k="err">–</dd>
         <dt>tilt</dt><dd data-k="tilt">–</dd>
+        ${tr.race ? '<dt>gates · lap</dt><dd data-k="race">–</dd>' : ''}
       </dl>`;
     el.querySelector('input').addEventListener('change', (e) => {
       tr.visible = e.target.checked;
@@ -445,9 +447,18 @@ function applyTime(forceReadout = false) {
       tr.readout.pos.textContent = `${fmt(p.x)} ${fmt(p.y)} ${fmt(p.z)} m`;
       tr.readout.err.textContent = `${tr.dist[i].toFixed(3)} m`;
       tr.readout.tilt.textContent = `${tr.tilt[i].toFixed(1)}°`;
+      if (tr.race) tr.readout.race.textContent = raceText(tr.race, t);
     }
   }
   drawPlot();
+}
+// Gate racing: gates passed so far and the lap being flown (or the lap times once finished).
+function raceText(race, t) {
+  const passed = race.pass_times.filter((x) => x <= t + 1e-6).length;
+  const total = race.n_gates * race.laps;
+  if (passed >= total && race.finished) return `${passed}/${total} · done ${race.lap_times.map((x) => x.toFixed(2)).join(' + ')} s`;
+  const lap = Math.min(race.laps, Math.floor(passed / race.n_gates) + 1);
+  return `${passed}/${total} · lap ${lap}/${race.laps}`;
 }
 const fmt = (v) => (v >= 0 ? ' ' : '') + v.toFixed(2);
 

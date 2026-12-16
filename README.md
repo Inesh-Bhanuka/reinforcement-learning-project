@@ -10,9 +10,9 @@ Everything is simulated in [gym-pybullet-drones](https://github.com/utiasDSL/gym
 [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and exported to ONNX for
 on-device inference.
 
-> **Status:** Phases 1 and 3 done: hover + waypoints, PID baseline, visualiser, and a robust policy trained with domain randomisation. Next: gate racing.
+> **Status:** Phases 1–3 done: hover and waypoints, a PID baseline, a visualiser, a robust and smooth policy trained with domain randomisation, and a gate racer. Next: ONNX on the Raspberry Pi.
 
-<p align="center"><img src="docs/media/hover_demo.gif" width="480" alt="PPO policy taking off and holding a hover target in PyBullet"></p>
+<p align="center"><img src="docs/media/race_demo.gif" width="440" alt="PPO racer and PID racer flying two laps of a figure-8 gate track"> <img src="docs/media/hover_demo.gif" width="440" alt="PPO policy taking off and holding a hover target in PyBullet"></p>
 
 ## Roadmap
 
@@ -31,15 +31,19 @@ reinforcement-learning-project/
 ├── quadrl/                     # Python package
 │   ├── envs/
 │   │   ├── hover_env.py        # hover task (target-relative obs, shaped reward)
-│   │   └── waypoint_env.py     # waypoint course built on HoverEnv (same obs)
+│   │   ├── waypoint_env.py     # waypoint course built on HoverEnv (same obs)
+│   │   └── gate_race_env.py    # gate tracks (circle, figure8), lap timing, progress/time reward
 │   ├── baselines/pid.py        # PID baseline wrapping gym-pybullet-drones' DSLPIDControl
+│   ├── baselines/race_pid.py   # PID gate racer (speed-planned setpoints through gate centres)
+│   ├── warmstart.py            # load a policy into a wider observation (new inputs start at zero)
 │   ├── randomization.py        # mass, wind/gusts, motor lag/delay, thrust spread, sensor noise
 │   ├── envs/robust_env.py      # RobustHoverEnv / RobustWaypointEnv: ±25% authority, 48 Hz, error integral
 │   ├── rollout.py              # controller protocol, episode rollout, trajectory format, metrics
 │   └── viz.py                  # shared helpers for the visualisers
 ├── scripts/
 │   ├── train_hover.py / train_waypoint.py     # PPO training (waypoint can fine-tune from hover)
-│   ├── train_robust.py         # domain-randomised training with a curriculum
+│   ├── train_robust.py         # domain-randomised training with a curriculum (--smooth)
+│   ├── train_race.py / eval_race.py           # gate racing: warm start from the smooth hover policy
 │   ├── eval_hover.py / eval_waypoint.py       # evaluation
 │   ├── compare_pid.py / robustness.py         # PPO vs PID, mass/wind sweep
 │   ├── record.py               # roll out controllers -> trajectory .npz
@@ -47,13 +51,13 @@ reinforcement-learning-project/
 │   ├── render_video.py         # headless GIF/MP4 rendering
 │   └── export_viewer.py        # trajectories -> interactive 3D web viewer
 ├── viewer/                     # three.js flight viewer (vendored, no CDN)
-├── models/                     # hover_ppo, hover_robust_ppo (+ no-integral ablation), waypoint_ppo, waypoint_scratch_ppo
+├── models/                     # hover_ppo, hover_robust_ppo, hover_smooth_ppo, race_ppo, waypoint_*
 ├── docs/figures, docs/media    # plots and demo GIF used in this README
 ├── tests/                      # pytest suite
 └── results/                    # training runs, logs, trajectories (git-ignored)
 ```
 
-Planned additions: `quadrl/envs/gate_race_env.py`, `scripts/export_onnx.py`,
+Planned additions: `scripts/export_onnx.py`,
 `pi/` (inference server for the Raspberry Pi) and `scripts/hil_client.py`.
 
 ## Setup
@@ -213,6 +217,59 @@ Design notes, full tables and caveats: [docs/phase3_notes.md](docs/phase3_notes.
 Train it yourself: `python scripts/train_robust.py --subproc` (add `--no-integral` for the ablation);
 sweep: `python scripts/robustness.py --preset phase3`.
 
+### Smoother robust policy
+
+The first robust policy chattered: its commands changed by about 20% of hover RPM every step. Adding action-rate,
+jerk and body-rate penalties (in physical units), plus a small precision bonus near the target, and retraining
+from scratch fixed it without giving up robustness:
+
+| Controller | Grid crashes | Grid mean error | Calm-air error | Settle time | Command change per step |
+|---|---|---|---|---|---|
+| PPO robust | 0% | 4.1 cm | 2.75 cm | 2.53 s | 20.4% |
+| **PPO smooth** (`hover_smooth_ppo.zip`) | **0%** | **1.6 cm** | 0.75 cm | **1.36 s** | **0.10%** |
+| PID ±25% | 0% | 6.1 cm | 1.61 cm | 2.94 s | 8.1% |
+
+![Smoothness comparison](docs/figures/smoothness_comparison.png)
+
+Fine-tuning the chattering policy with the same penalties recovered precision but stayed 10–90× rougher than
+training from scratch: once a policy has learned to chatter, it rarely unlearns it. The smooth policy also has 0% crashes
+from 0–50 ms motor lag and 0–33 ms delay. Details: [docs/smoothness_notes.md](docs/smoothness_notes.md),
+sweep figures `docs/figures/robustness_phase3b*.png`.
+
+## Phase 2: gate racing
+
+`GateRaceEnv` builds on the robust stack. Gates are 0.6 m square openings on two tracks (a 6-gate circle and a 6-gate
+figure-8, 2 laps). A gate counts only when the drone crosses its plane inside the opening, in the right
+direction; touching the frame is a crash. The reward is progress towards the next gate, a one-off bonus per gate
+and a time cost every step. It is built so that **finishing faster always scores higher** and crashing early
+never pays. The racer is warm-started from the smooth hover policy: the 5 new racing inputs (next gate's heading,
+gate after next) start with zero weights.
+
+![Race tracks](docs/figures/race_track.png)
+
+| Track | Controller | Finished | 2-lap time | Best lap | Command change per step |
+|---|---|---|---|---|---|
+| circle | **PPO racer** | 100% | 10.46 s | 4.98 s | **1.6%** |
+| circle | PID racer | 100% | **9.57 s** | **4.25 s** | 7.0% |
+| circle | PPO from scratch | 100% | 24.15 s | 10.83 s | 2.4% |
+| figure8 | **PPO racer** | 100% | 12.42 s | 5.69 s | **1.3%** |
+| figure8 | PID racer | 100% | **12.02 s** | 5.73 s | 6.8% |
+| figure8 | PPO from scratch | 0% | – | – | 2.3% |
+
+20 races per track, nominal dynamics, top speeds about 2.5–2.9 m/s.
+
+![Race learning curve](docs/figures/race_learning_curve.png)
+
+- The PPO racer finishes every race, **within 3–9% of a tuned PID's time, with 4–5× smoother motor commands**.
+- **Warm-starting from the hover policy is what makes it work.** With the same budget, training from scratch is 2.3× slower on
+  the circle and can't finish the figure-8. The hover policy alone, with no racing training, crashes after about 3 gates.
+- **Open problem:** under mild perturbation (mass ±10%, wind ≤ 0.5 m/s², motor lag), both racers crash most of the
+  time (PPO finishes 20% of circle races and 0% of figure-8 races; PID 40% and 10%). The learning curve shows the same
+  thing: performance dropped once training reached the full randomisation. Robust racing at speed is the next thing to fix.
+
+Train: `python scripts/train_race.py --init-from models/hover_smooth_ppo.zip --subproc`; evaluate: `python scripts/eval_race.py`.
+Details and caveats: [docs/racing_notes.md](docs/racing_notes.md).
+
 ## Visualise flights
 
 ```bash
@@ -221,6 +278,9 @@ python scripts/record.py --model "PPO=models/hover_ppo.zip" --pid --seeds 0-2
 python scripts/record.py --env waypoint --model "PPO=models/waypoint_scratch_ppo.zip" --pid --seeds 47
 #    hard case: 1.1x mass + 1.0 m/s^2 wind, nominal vs robust PPO vs PID (the viewer draws the wind arrow)
 python scripts/record.py --model "PPO nominal=models/hover_ppo.zip" --robust-model "PPO robust=models/hover_robust_ppo.zip" --pid-robust --mass 1.1 --wind 1.0 --seeds 0 --episode-len 15 --prefix windy
+
+#    gate race on the figure-8, PPO racer vs PID racer
+python scripts/record.py --env race --track figure8 --model "PPO racer=models/race_ppo.zip" --pid --seeds 0
 
 # 2a. interactive 3D viewer: one self-contained HTML file, opens by double-click
 python scripts/export_viewer.py results/trajectories/hover_ppo_seed0.npz results/trajectories/hover_pid_seed0.npz --title "PPO vs PID" --standalone
