@@ -40,7 +40,6 @@ from pathlib import Path
 if sys.platform == "win32":
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-import numpy as np
 import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback, EvalCallback
@@ -91,7 +90,11 @@ class SmoothRampCallback(BaseCallback):
         self.level = None
 
     def _apply(self) -> None:
-        lvl = 1.0 if self.frac <= 0 else min(1.0, self.start + (1 - self.start) * self.num_timesteps / (self.frac * self.total))
+        lvl = (
+            1.0
+            if self.frac <= 0
+            else min(1.0, self.start + (1 - self.start) * self.num_timesteps / (self.frac * self.total))
+        )
         lvl = round(lvl, 2)
         if lvl != self.level:
             self.level = lvl
@@ -126,8 +129,12 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--device", default="cpu", help="PPO with an MLP is usually fastest on CPU")
     p.add_argument("--no-integral", action="store_true", help="ablation: drop the error-integral observation")
     p.add_argument("--no-randomization", action="store_true", help="ablation: train on nominal dynamics")
-    p.add_argument("--curriculum-frac", type=float, default=0.25,
-                   help="fraction of training over which the ranges widen to full (0 = no curriculum)")
+    p.add_argument(
+        "--curriculum-frac",
+        type=float,
+        default=0.25,
+        help="fraction of training over which the ranges widen to full (0 = no curriculum)",
+    )
     p.add_argument("--curriculum-start", type=float, default=0.3, help="initial fraction of the full ranges")
     p.add_argument("--eval-freq", type=int, default=50_000, help="evaluate every N total steps")
     p.add_argument("--rollout-size", type=int, default=4096, help="samples per PPO update (all envs together)")
@@ -137,20 +144,34 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--checkpoint-freq", type=int, default=0, help="save a checkpoint every N total steps (0 = off)")
     p.add_argument("--init-model", type=Path, default=None, help="fine-tune this saved PPO policy instead of a new one")
     g = p.add_argument_group("smoothness shaping")
-    p.add_argument("--reset-log-std", type=float, default=None,
-                   help="with --init-model: reset the policy's exploration log std (the robust policy's has collapsed to ~-3)")
+    p.add_argument(
+        "--reset-log-std",
+        type=float,
+        default=None,
+        help="with --init-model: reset the policy's exploration log std (the robust policy's has collapsed to ~-3)",
+    )
     g.add_argument("--smooth", action="store_true", help="add the SMOOTH_PRESET reward terms")
-    for k, help_ in [("rate", "weight on ||delta u|| (u = fraction of hover RPM)"),
-                     ("jerk", "weight on ||second difference of u||"),
-                     ("tilt", "extra weight on |roll| + |pitch| [rad]"),
-                     ("spin", "extra weight on ||body rate|| [rad/s]"),
-                     ("precision", "weight of the exp(-dist / precision-scale) bonus"),
-                     ("precision-scale", "decay length [m] of the precision bonus")]:
-        g.add_argument(f"--smooth-{k}" if k != "precision-scale" else "--precision-scale",
-                       dest=f"smooth_{k.replace('-', '_')}", type=float, default=None,
-                       help=f"{help_} (default: SMOOTH_PRESET)")
-    g.add_argument("--smooth-ramp-frac", type=float, default=0.25,
-                   help="fraction of training over which the shaping ramps in (0 = full from the start)")
+    for k, help_ in [
+        ("rate", "weight on ||delta u|| (u = fraction of hover RPM)"),
+        ("jerk", "weight on ||second difference of u||"),
+        ("tilt", "extra weight on |roll| + |pitch| [rad]"),
+        ("spin", "extra weight on ||body rate|| [rad/s]"),
+        ("precision", "weight of the exp(-dist / precision-scale) bonus"),
+        ("precision-scale", "decay length [m] of the precision bonus"),
+    ]:
+        g.add_argument(
+            f"--smooth-{k}" if k != "precision-scale" else "--precision-scale",
+            dest=f"smooth_{k.replace('-', '_')}",
+            type=float,
+            default=None,
+            help=f"{help_} (default: SMOOTH_PRESET)",
+        )
+    g.add_argument(
+        "--smooth-ramp-frac",
+        type=float,
+        default=0.25,
+        help="fraction of training over which the shaping ramps in (0 = full from the start)",
+    )
     g.add_argument("--smooth-ramp-start", type=float, default=0.0, help="initial multiplier of the shaping")
     return p.parse_args(argv)
 
@@ -176,10 +197,18 @@ def main(argv=None) -> Path:
         # Fine-tune: keep the policy *and* critic weights (the critic adapts to the added terms), but use this
         # run's rollout size, learning rate and logging.
         model = PPO.load(
-            str(args.init_model), env=train_env, device=args.device,
-            custom_objects={"learning_rate": args.learning_rate, "lr_schedule": lambda _: args.learning_rate,
-                            "n_steps": n_steps, "batch_size": args.batch_size},
-            tensorboard_log=str(args.out), seed=args.seed, verbose=1,
+            str(args.init_model),
+            env=train_env,
+            device=args.device,
+            custom_objects={
+                "learning_rate": args.learning_rate,
+                "lr_schedule": lambda _: args.learning_rate,
+                "n_steps": n_steps,
+                "batch_size": args.batch_size,
+            },
+            tensorboard_log=str(args.out),
+            seed=args.seed,
+            verbose=1,
         )
         if args.reset_log_std is not None:
             with torch.no_grad():
@@ -220,11 +249,13 @@ def main(argv=None) -> Path:
     if smooth is not None:
         callbacks.insert(0, SmoothRampCallback(args.timesteps, args.smooth_ramp_frac, args.smooth_ramp_start))
     if args.checkpoint_freq > 0:
-        callbacks.append(CheckpointCallback(max(args.checkpoint_freq // args.n_envs, 1), str(run_dir / "checkpoints"),
-                                            name_prefix="model"))
+        callbacks.append(
+            CheckpointCallback(
+                max(args.checkpoint_freq // args.n_envs, 1), str(run_dir / "checkpoints"), name_prefix="model"
+            )
+        )
 
-    model.learn(total_timesteps=args.timesteps, callback=callbacks, tb_log_name=run_dir.name,
-                reset_num_timesteps=True)
+    model.learn(total_timesteps=args.timesteps, callback=callbacks, tb_log_name=run_dir.name, reset_num_timesteps=True)
     model.save(run_dir / "final_model")
     print(f"\nSaved models to {run_dir}  (best_model.zip, final_model.zip)")
     return run_dir

@@ -93,7 +93,7 @@ def test_controller_is_not_told_the_true_mass():
     env = RandomizedHoverEnv(randomization=RandomizationConfig(mass_scale=(1.2, 1.2)))
     nominal = HoverEnv()
     env.reset(seed=0)
-    assert env.HOVER_RPM == pytest.approx(nominal.HOVER_RPM)
+    assert pytest.approx(nominal.HOVER_RPM) == env.HOVER_RPM
     assert body_mass(env) == pytest.approx(1.2 * env.M)
     env.close(), nominal.close()
 

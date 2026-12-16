@@ -86,7 +86,9 @@ def main() -> None:
     ap.add_argument("--episode-len", type=float, default=15.0)
     ap.add_argument("--out", default="results")
     ap.add_argument("--robust-model", default=None, help="also evaluate this RobustHoverEnv PPO policy (Phase 3)")
-    ap.add_argument("--smooth-model", default=None, help="with --robust-model: also evaluate the smoothness-shaped policy")
+    ap.add_argument(
+        "--smooth-model", default=None, help="with --robust-model: also evaluate the smoothness-shaped policy"
+    )
     ap.add_argument("--json", default=None, help="also write the per-episode metrics of every controller here")
     args = ap.parse_args()
     out = Path(args.out)
@@ -96,18 +98,33 @@ def main() -> None:
         ("PPO", "ppo", HoverEnv, PPOController(args.model)),
         ("PID", "pid", HoverEnv, PIDController(clip=True)),
         ("PID (full authority)", "pid_full", FullAuthorityHoverEnv, PIDController(clip=False)),
-        ("PID, clipped, no setpoint limit", None, HoverEnv,
-         PIDController(clip=True, max_setpoint_dist=None, name="PID naive")),
+        (
+            "PID, clipped, no setpoint limit",
+            None,
+            HoverEnv,
+            PIDController(clip=True, max_setpoint_dist=None, name="PID naive"),
+        ),
     ]
     if args.robust_model:
         runs += [
-            ("PPO robust (±25% RPM, 48 Hz, integral obs)", "ppo_robust", RobustHoverEnv,
-             PPOController(args.robust_model, name="PPO robust")),
+            (
+                "PPO robust (±25% RPM, 48 Hz, integral obs)",
+                "ppo_robust",
+                RobustHoverEnv,
+                PPOController(args.robust_model, name="PPO robust"),
+            ),
             ("PID, clipped to ±25% RPM (48 Hz)", "pid25", RobustHoverEnv, PIDController(clip=True, name="PID ±25%")),
         ]
         if args.smooth_model:
-            runs.insert(-1, ("PPO smooth (robust + smoothness shaping)", "ppo_smooth", RobustHoverEnv,
-                             PPOController(args.smooth_model, name="PPO smooth")))
+            runs.insert(
+                -1,
+                (
+                    "PPO smooth (robust + smoothness shaping)",
+                    "ppo_smooth",
+                    RobustHoverEnv,
+                    PPOController(args.smooth_model, name="PPO smooth"),
+                ),
+            )
     trajs: dict[str, list[dict]] = {}
     for label, tag, env_cls, ctrl in runs:
         env = env_cls(episode_len_sec=args.episode_len)
@@ -136,7 +153,8 @@ def main() -> None:
         f"{args.episode_len:.0f} s episodes, mean ± std over episodes.",
         "",
         "| Controller | Settle time [s] | Steady-state mean error [cm] | RMS error [cm] "
-        "| Max tilt [deg] | Crash rate | Action smoothness |" + (" Smoothness [% hover RPM] |" if args.smooth_model else ""),
+        "| Max tilt [deg] | Crash rate | Action smoothness |"
+        + (" Smoothness [% hover RPM] |" if args.smooth_model else ""),
         "|---|---|---|---|---|---|---|" + ("---|" if args.smooth_model else ""),
         *(summary_row(k, v, bool(args.smooth_model)) for k, v in metrics.items()),
         "",
@@ -145,8 +163,11 @@ def main() -> None:
         "error, tilt and smoothness are over episodes that did not crash.",
         "- *Action smoothness*: mean |Δaction| per control step, in HoverEnv units "
         "(1 = 5% of hover RPM), so it is comparable across controllers"
-        + (" (rows in RobustHoverEnv are converted: ×5, and they take 48 instead of 30 steps per second)."
-           if args.robust_model else "."),
+        + (
+            " (rows in RobustHoverEnv are converted: ×5, and they take 48 instead of 30 steps per second)."
+            if args.robust_model
+            else "."
+        ),
         "- *PID* is clipped to the RL agent's ±5% RPM band and uses a 0.1 m reference governor "
         "(setpoint moved towards the target at most 0.1 m ahead of the drone); the last row is the "
         "same clipped PID without it.",
@@ -189,11 +210,26 @@ def main() -> None:
         errs = np.array([m["mean_err_m"] for m in metrics[label] if not m["crashed"]]) * 100
         if len(errs) == 0:
             continue
-        ax2.boxplot(errs, positions=[x], widths=0.5, showfliers=False,
-                    medianprops={"color": TEXT, "lw": 1.5}, boxprops={"color": TEXT2},
-                    whiskerprops={"color": TEXT2}, capprops={"color": TEXT2})
-        ax2.scatter(x + rng.uniform(-0.15, 0.15, len(errs)), errs, s=22, color=COLORS[label],
-                    edgecolor="white", linewidth=0.8, zorder=3, label=label)
+        ax2.boxplot(
+            errs,
+            positions=[x],
+            widths=0.5,
+            showfliers=False,
+            medianprops={"color": TEXT, "lw": 1.5},
+            boxprops={"color": TEXT2},
+            whiskerprops={"color": TEXT2},
+            capprops={"color": TEXT2},
+        )
+        ax2.scatter(
+            x + rng.uniform(-0.15, 0.15, len(errs)),
+            errs,
+            s=22,
+            color=COLORS[label],
+            edgecolor="white",
+            linewidth=0.8,
+            zorder=3,
+            label=label,
+        )
     ax2.set_yscale("log")
     ax2.yaxis.set_major_locator(matplotlib.ticker.FixedLocator([0.3, 0.5, 1, 2, 3]))
     ax2.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))

@@ -187,10 +187,18 @@ def test_registered():
 # ----------------------------------------------------------------------------- warm start
 def test_warm_start_preserves_original_columns():
     torch.manual_seed(0)
-    old = {"mlp_extractor.policy_net.0.weight": torch.randn(8, 5), "mlp_extractor.policy_net.0.bias": torch.randn(8),
-           "action_net.weight": torch.randn(2, 8), "log_std": torch.randn(2)}
-    new = {"mlp_extractor.policy_net.0.weight": torch.randn(8, 7), "mlp_extractor.policy_net.0.bias": torch.randn(8),
-           "action_net.weight": torch.randn(2, 8), "log_std": torch.randn(2)}
+    old = {
+        "mlp_extractor.policy_net.0.weight": torch.randn(8, 5),
+        "mlp_extractor.policy_net.0.bias": torch.randn(8),
+        "action_net.weight": torch.randn(2, 8),
+        "log_std": torch.randn(2),
+    }
+    new = {
+        "mlp_extractor.policy_net.0.weight": torch.randn(8, 7),
+        "mlp_extractor.policy_net.0.bias": torch.randn(8),
+        "action_net.weight": torch.randn(2, 8),
+        "log_std": torch.randn(2),
+    }
     out = expand_state_dict(old, new)
     w = out["mlp_extractor.policy_net.0.weight"]
     assert torch.equal(w[:, :5], old["mlp_extractor.policy_net.0.weight"])
@@ -207,7 +215,8 @@ def test_warm_start_policy_acts_like_hover_policy():
     from quadrl.warmstart import warm_start_ppo
 
     hover = PPO("MlpPolicy", RobustHoverEnv(), policy_kwargs=dict(net_arch=dict(pi=[16], vf=[16])), device="cpu")
-    import tempfile, os
+    import os
+    import tempfile
 
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "h.zip")

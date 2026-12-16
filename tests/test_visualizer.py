@@ -49,14 +49,39 @@ def traj_path(tmp_path_factory):
 
 def test_export_viewer_json(traj_path, tmp_path):
     ev = _load_script("export_viewer")
-    ev.main([str(traj_path), str(traj_path), "--out", str(tmp_path / "data"), "--title", "test",
-             "--standalone", str(tmp_path / "standalone.html")])
+    ev.main(
+        [
+            str(traj_path),
+            str(traj_path),
+            "--out",
+            str(tmp_path / "data"),
+            "--title",
+            "test",
+            "--standalone",
+            str(tmp_path / "standalone.html"),
+        ]
+    )
     manifest = json.loads((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
     assert manifest["title"] == "test" and len(manifest["files"]) == 2
     assert len(set(manifest["files"])) == 2  # duplicate names get a suffix
     item = json.loads((tmp_path / "data" / manifest["files"][0]).read_text(encoding="utf-8"))
-    for key in ("format", "version", "label", "controller", "t", "pos", "quat", "target", "dist", "tilt",
-                "metrics", "waypoints", "gates", "crashed", "ctrl_freq"):
+    for key in (
+        "format",
+        "version",
+        "label",
+        "controller",
+        "t",
+        "pos",
+        "quat",
+        "target",
+        "dist",
+        "tilt",
+        "metrics",
+        "waypoints",
+        "gates",
+        "crashed",
+        "ctrl_freq",
+    ):
         assert key in item, key
     n = len(item["t"])
     assert n == 12

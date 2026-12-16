@@ -20,7 +20,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "tests" / "data" / "regression_fast.npz"
 
-_spec = importlib.util.spec_from_file_location("regression_snapshot", ROOT / "scripts" / "dev" / "regression_snapshot.py")
+_spec = importlib.util.spec_from_file_location(
+    "regression_snapshot", ROOT / "scripts" / "dev" / "regression_snapshot.py"
+)
 snap = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(snap)
 

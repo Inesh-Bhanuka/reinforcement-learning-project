@@ -1,6 +1,6 @@
 """Roll out a trained hover policy and report tracking error.
 
-    python scripts/eval_hover.py results/<run>/best_model.zip --gui
+python scripts/eval_hover.py results/<run>/best_model.zip --gui
 """
 
 from __future__ import annotations
@@ -32,9 +32,11 @@ def main() -> None:
             ep_ret += reward
             dists.append(info["dist_to_target"])
             done = terminated or truncated
-        last_sec = dists[-env.CTRL_FREQ:]
-        print(f"episode {ep}: return={ep_ret:7.1f}  final dist={dists[-1]:.3f} m  "
-              f"mean dist (last 1 s)={np.mean(last_sec):.3f} m  crashed={terminated}")
+        last_sec = dists[-env.CTRL_FREQ :]
+        print(
+            f"episode {ep}: return={ep_ret:7.1f}  final dist={dists[-1]:.3f} m  "
+            f"mean dist (last 1 s)={np.mean(last_sec):.3f} m  crashed={terminated}"
+        )
     env.close()
 
 

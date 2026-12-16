@@ -70,8 +70,13 @@ def summarise(rows: list[dict]) -> dict:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", action="append", default=None, metavar="LABEL=PATH",
-                   help="model to evaluate (repeatable); default: fine-tuned, from scratch, hover zero-shot")
+    p.add_argument(
+        "--model",
+        action="append",
+        default=None,
+        metavar="LABEL=PATH",
+        help="model to evaluate (repeatable); default: fine-tuned, from scratch, hover zero-shot",
+    )
     p.add_argument("--seeds", type=int, default=20, help="evaluate seeds 0..N-1")
     p.add_argument("--mode", choices=["reach", "timed"], default="reach")
     p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"))
@@ -92,9 +97,11 @@ def main() -> None:
         summary[label] = {"model": path, **summarise(rows), "per_seed": rows}
         s = summary[label]
         t = f"{s['mean_completion_time_s']:.1f} s" if s["mean_completion_time_s"] is not None else "-"
-        print(f"{label:16s} reached {s['waypoints_reached']:3d}/{s['waypoints_total']:3d} "
-              f"({100 * s['reach_rate']:5.1f}%)  complete {100 * s['completion_rate']:5.1f}%  "
-              f"time {t:>7s}  err {s['mean_err_m']:.3f} m  crash {100 * s['crash_rate']:5.1f}%")
+        print(
+            f"{label:16s} reached {s['waypoints_reached']:3d}/{s['waypoints_total']:3d} "
+            f"({100 * s['reach_rate']:5.1f}%)  complete {100 * s['completion_rate']:5.1f}%  "
+            f"time {t:>7s}  err {s['mean_err_m']:.3f} m  crash {100 * s['crash_rate']:5.1f}%"
+        )
     env.close()
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text(json.dumps(summary, indent=2))

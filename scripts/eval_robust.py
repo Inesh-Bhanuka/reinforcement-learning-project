@@ -72,11 +72,16 @@ def run_job(job) -> list[dict]:
 
 def summarise(rows: list[dict]) -> dict:
     ok = [r for r in rows if not r["crashed"]]
-    mean = lambda k, f=1.0: float(np.mean([r[k] for r in ok]) * f) if ok else float("nan")  # noqa: E731
+    mean = lambda k, f=1.0: float(np.mean([r[k] for r in ok]) * f) if ok else float("nan")
     settle = [r["settle_time_s"] for r in ok if r["settle_time_s"] is not None]
-    return {"n": len(rows), "crashes": len(rows) - len(ok), "err_cm": mean("mean_err_m", 100),
-            "smooth_pct": mean("smooth_pct"), "tilt_deg": mean("max_tilt_deg"),
-            "settle_s": float(np.mean(settle)) if settle else float("nan")}
+    return {
+        "n": len(rows),
+        "crashes": len(rows) - len(ok),
+        "err_cm": mean("mean_err_m", 100),
+        "smooth_pct": mean("smooth_pct"),
+        "tilt_deg": mean("max_tilt_deg"),
+        "settle_s": float(np.mean(settle)) if settle else float("nan"),
+    }
 
 
 def main() -> None:
@@ -95,14 +100,18 @@ def main() -> None:
     for m in args.models:
         label, _, path = m.rpartition("=") if "=" in m else (None, None, m)
         p = Path(path)
-        label = label or (f"{p.parent.parent.name}/{p.stem}" if p.parent.name == "checkpoints" else f"{p.parent.name}/{p.stem}")
+        label = label or (
+            f"{p.parent.parent.name}/{p.stem}" if p.parent.name == "checkpoints" else f"{p.parent.name}/{p.stem}"
+        )
         models.append((label, str(p)))
     jobs = []
     for label, path in models:
         for kind, n, s0 in (("dr", args.dr_episodes, DR_SEED0), ("nominal", args.nominal_episodes, 0)):
             seeds = list(range(s0, s0 + n))
-            jobs += [(label, path, kind, seeds[i:i + args.chunk], args.episode_len, args.ema)
-                     for i in range(0, n, args.chunk)]
+            jobs += [
+                (label, path, kind, seeds[i : i + args.chunk], args.episode_len, args.ema)
+                for i in range(0, n, args.chunk)
+            ]
     with Pool(args.workers) as pool:
         rows = [r for chunk in pool.map(run_job, jobs, chunksize=1) for r in chunk]
 
@@ -113,16 +122,22 @@ def main() -> None:
         score = dr["err_cm"] + nom["err_cm"] + dr["smooth_pct"]
         table.append({"label": label, "dr": dr, "nominal": nom, "score": score})
     table.sort(key=lambda t: (t["dr"]["crashes"], t["score"]))
-    print(f"\n{args.dr_episodes} randomised + {args.nominal_episodes} nominal episodes per model, "
-          f"{args.episode_len:.0f} s" + (f", EMA alpha {args.ema}" if args.ema else ""))
-    print("| Model | DR crashes | DR error [cm] | DR smooth [%RPM] | DR tilt [deg] | nominal crashes "
-          "| nominal error [cm] | nominal smooth [%RPM] | nominal settle [s] | score |")
+    print(
+        f"\n{args.dr_episodes} randomised + {args.nominal_episodes} nominal episodes per model, "
+        f"{args.episode_len:.0f} s" + (f", EMA alpha {args.ema}" if args.ema else "")
+    )
+    print(
+        "| Model | DR crashes | DR error [cm] | DR smooth [%RPM] | DR tilt [deg] | nominal crashes "
+        "| nominal error [cm] | nominal smooth [%RPM] | nominal settle [s] | score |"
+    )
     print("|---|---|---|---|---|---|---|---|---|---|")
     for t in table:
         d, n = t["dr"], t["nominal"]
-        print(f"| {t['label']} | {d['crashes']}/{d['n']} | {d['err_cm']:.2f} | {d['smooth_pct']:.2f} "
-              f"| {d['tilt_deg']:.1f} | {n['crashes']}/{n['n']} | {n['err_cm']:.2f} | {n['smooth_pct']:.2f} "
-              f"| {n['settle_s']:.2f} | {t['score']:.2f} |")
+        print(
+            f"| {t['label']} | {d['crashes']}/{d['n']} | {d['err_cm']:.2f} | {d['smooth_pct']:.2f} "
+            f"| {d['tilt_deg']:.1f} | {n['crashes']}/{n['n']} | {n['err_cm']:.2f} | {n['smooth_pct']:.2f} "
+            f"| {n['settle_s']:.2f} | {t['score']:.2f} |"
+        )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"table": table, "episodes": rows}, indent=1))
     print(f"\nwrote {args.out}")

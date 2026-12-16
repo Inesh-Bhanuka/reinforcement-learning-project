@@ -34,8 +34,13 @@ class Camera:
 
     def look(self, target, distance: float, yaw: float, pitch: float):
         self.view = self.p.computeViewMatrixFromYawPitchRoll(
-            cameraTargetPosition=list(map(float, target)), distance=distance, yaw=yaw, pitch=pitch, roll=0,
-            upAxisIndex=2)
+            cameraTargetPosition=list(map(float, target)),
+            distance=distance,
+            yaw=yaw,
+            pitch=pitch,
+            roll=0,
+            upAxisIndex=2,
+        )
         self._M = self._P @ np.array(self.view).reshape(4, 4).T
 
     def project(self, pts: np.ndarray, scale: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
@@ -72,12 +77,20 @@ def draw_grid(cam: Camera, draw: ImageDraw.ImageDraw, lo, hi, s: int, step: floa
         major = abs(v - round(v)) < 1e-6
         seg, ok = cam.project(np.array([[v, y0, 0], [v, y1, 0]]), s)
         if ok.all():
-            draw.line([tuple(seg[0]), tuple(seg[1])], fill=(150, 155, 165, 200 if major else 90), width=s * (2 if major else 1))
+            draw.line(
+                [tuple(seg[0]), tuple(seg[1])],
+                fill=(150, 155, 165, 200 if major else 90),
+                width=s * (2 if major else 1),
+            )
     for v in np.arange(y0, y1 + 1e-9, step):
         major = abs(v - round(v)) < 1e-6
         seg, ok = cam.project(np.array([[x0, v, 0], [x1, v, 0]]), s)
         if ok.all():
-            draw.line([tuple(seg[0]), tuple(seg[1])], fill=(150, 155, 165, 200 if major else 90), width=s * (2 if major else 1))
+            draw.line(
+                [tuple(seg[0]), tuple(seg[1])],
+                fill=(150, 155, 165, 200 if major else 90),
+                width=s * (2 if major else 1),
+            )
 
 
 def draw_trail(cam: Camera, draw: ImageDraw.ImageDraw, pos: np.ndarray, i: int, rgb, trail_steps: int, s: int):
@@ -125,12 +138,15 @@ def draw_hud(img: Image.Image, trajs, idxs, time: float, dists, s: int, plot: bo
     W, H = img.size
     f_big, f = font(15 * s), font(12 * s)
     pad = 8 * s
-    lines = [(viz.label(tr), dists[k][i], viz.tilt_deg(tr)[i], viz.color_for(k)) for k, (tr, i) in enumerate(zip(trajs, idxs))]
+    lines = [
+        (viz.label(tr), dists[k][i], viz.tilt_deg(tr)[i], viz.color_for(k))
+        for k, (tr, i) in enumerate(zip(trajs, idxs))
+    ]
     box_w = 230 * s
     box_h = (28 + 18 * len(lines)) * s
     d.rounded_rectangle([pad, pad, pad + box_w, pad + box_h], radius=6 * s, fill=(255, 255, 255, 215))
     d.text((pad + 8 * s, pad + 5 * s), f"t = {time:5.2f} s", fill=(25, 25, 25, 255), font=f_big)
-    for k, (name, err, tilt, col) in enumerate(lines):
+    for k, (name, err, _tilt, col) in enumerate(lines):
         y = pad + (27 + 18 * k) * s
         d.rounded_rectangle([pad + 8 * s, y + 3 * s, pad + 18 * s, y + 13 * s], radius=2 * s, fill=viz.hex_to_rgb(col))
         d.text((pad + 24 * s, y), f"{name[:18]:<18}", fill=(25, 25, 25, 255), font=f)
@@ -154,16 +170,28 @@ def draw_hud(img: Image.Image, trajs, idxs, time: float, dists, s: int, plot: bo
     for k, tr in enumerate(trajs):
         xs = ix0 + (ix1 - ix0) * tr["t"] / t_end
         ys = iy1 - (iy1 - iy0) * dists[k] / dmax
-        d.line(list(zip(xs.tolist(), ys.tolist())), fill=(*viz.hex_to_rgb(viz.color_for(k)), 255), width=max(1, s * 3 // 2))
+        d.line(
+            list(zip(xs.tolist(), ys.tolist())), fill=(*viz.hex_to_rgb(viz.color_for(k)), 255), width=max(1, s * 3 // 2)
+        )
     cx = ix0 + (ix1 - ix0) * min(time, t_end) / t_end
     d.line([(cx, iy0), (cx, iy1)], fill=(25, 25, 25, 200), width=s)
     d.text((ix1 - 30 * s, iy0 - 1 * s), f"{dmax:.2f}", fill=(150, 150, 150, 255), font=font(9 * s))
 
 
 # --------------------------------------------------------------------------- main render
-def render_frames(trajs: list[dict], width: int = 480, height: int = 360, fps: float = 15.0, camera: str = "fixed",
-                  drone_scale: float = viz.DEFAULT_DRONE_SCALE, trail_sec: float = 2.0, hold_sec: float = 1.0,
-                  max_sec: float | None = None, plot: bool = True, shadows: bool = False):
+def render_frames(
+    trajs: list[dict],
+    width: int = 480,
+    height: int = 360,
+    fps: float = 15.0,
+    camera: str = "fixed",
+    drone_scale: float = viz.DEFAULT_DRONE_SCALE,
+    trail_sec: float = 2.0,
+    hold_sec: float = 1.0,
+    max_sec: float | None = None,
+    plot: bool = True,
+    shadows: bool = False,
+):
     """Yield RGB uint8 frames (H, W, 3)."""
     import pybullet as p
 
@@ -186,7 +214,9 @@ def render_frames(trajs: list[dict], width: int = 480, height: int = 360, fps: f
             time = min(fi / fps, t_end)
             idxs = [viz.index_at(tr, time) for tr in trajs]
             for d, tr, i in zip(scene["drones"], trajs, idxs):
-                p.resetBasePositionAndOrientation(d, tr["pos"][i].tolist(), tr["quat"][i].tolist(), physicsClientId=client)
+                p.resetBasePositionAndOrientation(
+                    d, tr["pos"][i].tolist(), tr["quat"][i].tolist(), physicsClientId=client
+                )
 
             if camera == "chase":
                 lead = trajs[0]["pos"][idxs[0]]
@@ -198,8 +228,15 @@ def render_frames(trajs: list[dict], width: int = 480, height: int = 360, fps: f
                 cam.look(center, distance=dist, yaw=30, pitch=-20)
 
             _, _, rgba, _, seg = p.getCameraImage(
-                width * s, height * s, viewMatrix=cam.view, projectionMatrix=cam.proj, renderer=p.ER_TINY_RENDERER,
-                shadow=int(shadows), lightDirection=[0.4, 0.6, 2.0], physicsClientId=client)
+                width * s,
+                height * s,
+                viewMatrix=cam.view,
+                projectionMatrix=cam.proj,
+                renderer=p.ER_TINY_RENDERER,
+                shadow=int(shadows),
+                lightDirection=[0.4, 0.6, 2.0],
+                physicsClientId=client,
+            )
             base = Image.fromarray(np.asarray(rgba, dtype=np.uint8).reshape(height * s, width * s, 4)[:, :, :3])
             seg = np.asarray(seg).reshape(height * s, width * s)
             seg = np.where(seg >= 0, seg & ((1 << 24) - 1), seg)
@@ -216,7 +253,9 @@ def render_frames(trajs: list[dict], width: int = 480, height: int = 360, fps: f
             draw_grid(cam, gd, lo, hi, s)
             draw_shadows(cam, gd, trajs, idxs, drone_scale, s)
             on_ground = (seg == ground_id).astype(np.uint8) * 255
-            base.paste(ground_layer, (0, 0), Image.fromarray(np.minimum(np.asarray(ground_layer.split()[3]), on_ground)))
+            base.paste(
+                ground_layer, (0, 0), Image.fromarray(np.minimum(np.asarray(ground_layer.split()[3]), on_ground))
+            )
 
             # Trails + guides everywhere except over the drone bodies.
             over = Image.new("RGBA", base.size, (0, 0, 0, 0))
@@ -238,8 +277,14 @@ def save_gif(frames, path: Path, fps: float, colors: int = 128):
     """Shared-palette-free GIF via Pillow quantisation (small files, no dithering noise)."""
     import imageio.v3 as iio
 
-    q = [np.asarray(Image.fromarray(f).quantize(colors=colors, method=Image.Quantize.MEDIANCUT,
-                                                 dither=Image.Dither.NONE).convert("RGB")) for f in frames]
+    q = [
+        np.asarray(
+            Image.fromarray(f)
+            .quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+            .convert("RGB")
+        )
+        for f in frames
+    ]
     iio.imwrite(path, np.stack(q), extension=".gif", duration=int(round(1000 / fps)), loop=0)
 
 
@@ -273,10 +318,25 @@ def main(argv: list[str] | None = None) -> None:
 
     trajs = viz.load_many(args.trajectories)
     height = args.height or int(round(args.width * 0.75 / 2) * 2)
-    frames = list(render_frames(trajs, args.width, height, args.fps, args.camera, args.drone_scale, args.trail,
-                                args.hold, args.max_sec, plot=not args.no_plot, shadows=args.renderer_shadows))
-    for path, saver in ((args.gif, lambda p_: save_gif(frames, p_, args.fps, args.colors)),
-                        (args.mp4, lambda p_: save_mp4(frames, p_, args.fps))):
+    frames = list(
+        render_frames(
+            trajs,
+            args.width,
+            height,
+            args.fps,
+            args.camera,
+            args.drone_scale,
+            args.trail,
+            args.hold,
+            args.max_sec,
+            plot=not args.no_plot,
+            shadows=args.renderer_shadows,
+        )
+    )
+    for path, saver in (
+        (args.gif, lambda p_: save_gif(frames, p_, args.fps, args.colors)),
+        (args.mp4, lambda p_: save_mp4(frames, p_, args.fps)),
+    ):
         if path:
             path = Path(path)
             path.parent.mkdir(parents=True, exist_ok=True)

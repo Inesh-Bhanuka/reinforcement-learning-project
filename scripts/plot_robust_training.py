@@ -51,14 +51,16 @@ def main() -> None:
         full = d["ep_lengths"].max()  # time-limit length
         survive = 100 * (d["ep_lengths"] >= full).mean(axis=1)
         k = max(1, args.smooth)
-        sm = lambda y: np.convolve(np.pad(y, (k - 1, 0), mode="edge"), np.ones(k) / k, mode="valid")  # noqa: E731
+        sm = lambda y, k=k: np.convolve(np.pad(y, (k - 1, 0), mode="edge"), np.ones(k) / k, mode="valid")
         c = COLORS.get(label, TEXT2)
         ax_r.plot(t, ret, color=c, lw=1, alpha=0.3)
         ax_r.plot(t, sm(ret), color=c, lw=2, label=label)
         ax_s.plot(t, sm(survive), color=c, lw=2, label=label)
         best = int(np.argmax(ret))
-        print(f"{label}: best eval return {ret[best]:.1f} at {t[best]:.2f}M steps; "
-              f"last 10 evals: return {ret[-10:].mean():.1f}, survival {survive[-10:].mean():.0f}%")
+        print(
+            f"{label}: best eval return {ret[best]:.1f} at {t[best]:.2f}M steps; "
+            f"last 10 evals: return {ret[-10:].mean():.1f}, survival {survive[-10:].mean():.0f}%"
+        )
     ax_r.set_ylabel("mean eval return")
     ax_r.set_title("Eval return, randomised env (10 episodes per point)", color=TEXT, fontsize=11, loc="left")
     ax_s.set_ylabel("episodes without a crash [%]")

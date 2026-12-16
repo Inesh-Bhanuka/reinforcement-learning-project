@@ -76,17 +76,22 @@ carry a bias in the direction of the previous leg.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
-from gymnasium import spaces
-
 from gym_pybullet_drones.envs.BaseRLAviary import BaseRLAviary
 from gym_pybullet_drones.utils.enums import DroneModel, Physics
+from gymnasium import spaces
 
 from quadrl.envs.hover_env import HoverEnv
-from quadrl.envs.robust_env import (ROBUST_ACTION_SCALE, ROBUST_CTRL_FREQ, SMOOTH_PRESET, ErrorIntegralMixin,
-                                    SmoothnessMixin)
+from quadrl.envs.robust_env import (
+    ROBUST_ACTION_SCALE,
+    ROBUST_CTRL_FREQ,
+    SMOOTH_PRESET,
+    ErrorIntegralMixin,
+    SmoothnessMixin,
+)
 
 #: Smoothness shaping for racing: SMOOTH_PRESET's action-rate, jerk and spin terms, without the precision
 #: bonus (farmable at a gate centre) and without the extra tilt term (racing needs tilt).
@@ -102,8 +107,9 @@ def _ring(n: int, radius_x: float, radius_y: float, heights, phase: float = 0.0)
         th = phase + 2 * np.pi * k / n
         pos = [radius_x * np.cos(th), radius_y * np.sin(th), heights[k % len(heights)]]
         tangent = np.array([-radius_x * np.sin(th), radius_y * np.cos(th)])
-        gates.append({"pos": [float(v) for v in pos], "yaw": float(np.arctan2(tangent[1], tangent[0])),
-                      "size": GATE_SIZE})
+        gates.append(
+            {"pos": [float(v) for v in pos], "yaw": float(np.arctan2(tangent[1], tangent[0])), "size": GATE_SIZE}
+        )
     return gates
 
 
@@ -122,9 +128,13 @@ def _figure8(radius: float = 0.8, heights=(1.0, 1.25, 1.0, 0.75, 1.0, 1.25)) -> 
     # left lobe, CW: bottom, left end, top (heading phi - 90 deg)
     for k, phi in enumerate((-np.pi / 2, np.pi, np.pi / 2)):
         pos = [-radius + radius * np.cos(phi), radius * np.sin(phi), heights[3 + k]]
-        gates.append({"pos": [float(v) for v in pos], "yaw": float(np.arctan2(np.sin(phi - np.pi / 2),
-                                                                                np.cos(phi - np.pi / 2))),
-                      "size": GATE_SIZE})
+        gates.append(
+            {
+                "pos": [float(v) for v in pos],
+                "yaw": float(np.arctan2(np.sin(phi - np.pi / 2), np.cos(phi - np.pi / 2))),
+                "size": GATE_SIZE,
+            }
+        )
     return gates
 
 
@@ -172,7 +182,7 @@ class GateRaceBase(HoverEnv):
 
     def __init__(
         self,
-        track: str | list = "circle",
+        track: str | Sequence[str] | Sequence[dict] = "circle",
         laps: int = 2,
         gate_jitter_pos: float = 0.0,
         gate_jitter_yaw: float = 0.0,
@@ -199,7 +209,7 @@ class GateRaceBase(HoverEnv):
         self.TRACK_NAMES = [track] if isinstance(track, str) else None
         if isinstance(track, (list, tuple)) and track and isinstance(track[0], str):
             self.TRACK_NAMES = list(track)  # sample one of these named tracks per episode
-        self._custom_track = None if self.TRACK_NAMES else [dict(g) for g in track]
+        self._custom_track = None if self.TRACK_NAMES else [dict(g) for g in track]  # type: ignore[arg-type]
         for name in self.TRACK_NAMES or []:
             if name not in TRACKS:
                 raise ValueError(f"unknown track {name!r}; known: {sorted(TRACKS)}")
@@ -222,15 +232,23 @@ class GateRaceBase(HoverEnv):
         self.gates = self._make_gates(self._track_rng, jitter=False)
         self._reset_race_state()
         super().__init__(
-            target_pos=self.gates[0]["pos"], start_box=((0, 0), (0, 0), (0, 0)), episode_len_sec=episode_len_sec,
-            ctrl_freq=ctrl_freq, pyb_freq=pyb_freq, gui=gui, record=record, drone_model=drone_model,
-            physics=physics, action_scale=action_scale,
+            target_pos=self.gates[0]["pos"],
+            start_box=((0, 0), (0, 0), (0, 0)),
+            episode_len_sec=episode_len_sec,
+            ctrl_freq=ctrl_freq,
+            pyb_freq=pyb_freq,
+            gui=gui,
+            record=record,
+            drone_model=drone_model,
+            physics=physics,
+            action_scale=action_scale,
         )
         self.MAX_STEPS = int(self.EPISODE_LEN_SEC * self.CTRL_FREQ)
 
     # ------------------------------------------------------------------ track
-    def set_track_params(self, gate_jitter_pos: float | None = None, gate_jitter_yaw: float | None = None,
-                         time_cost: float | None = None) -> None:
+    def set_track_params(
+        self, gate_jitter_pos: float | None = None, gate_jitter_yaw: float | None = None, time_cost: float | None = None
+    ) -> None:
         """Change jitter / time cost (takes effect at the next reset or step); used for curricula."""
         if gate_jitter_pos is not None:
             self.GATE_JITTER_POS = float(gate_jitter_pos)
@@ -241,10 +259,14 @@ class GateRaceBase(HoverEnv):
 
     def _make_gates(self, rng: np.random.Generator, jitter: bool = True) -> list[dict]:
         if self.TRACK_NAMES:
-            self.track_name = self.TRACK_NAMES[int(rng.integers(len(self.TRACK_NAMES)))] \
-                if len(self.TRACK_NAMES) > 1 else self.TRACK_NAMES[0]
+            self.track_name = (
+                self.TRACK_NAMES[int(rng.integers(len(self.TRACK_NAMES)))]
+                if len(self.TRACK_NAMES) > 1
+                else self.TRACK_NAMES[0]
+            )
             base = TRACKS[self.track_name]
         else:
+            assert self._custom_track is not None
             base = self._custom_track
         gates = []
         for g in base:
@@ -267,15 +289,15 @@ class GateRaceBase(HoverEnv):
         return p.reshape(1, 3)
 
     def _reset_race_state(self) -> None:
-        self.gate_idx = 0          # index into the flattened lap sequence
+        self.gate_idx = 0  # index into the flattened lap sequence
         self.gates_passed = 0
         self.lap_times: list[float] = []
         self._lap_start_t = 0.0
         self.finished = False
         self.frame_hit = False
         self._ctrl_steps = 0
-        self._prev_pos = None
-        self._prev_dist = None
+        self._prev_pos: np.ndarray | None = None
+        self._prev_dist: float | None = None
         self._step_progress = 0.0
         self._step_bonus = 0.0
         self._pending_update = False
@@ -311,6 +333,7 @@ class GateRaceBase(HoverEnv):
         self._ctrl_steps += 1
         self._step_bonus = 0.0
         dist = float(np.linalg.norm(self.TARGET_POS - pos))
+        assert self._prev_dist is not None, "call reset() before step()"
         self._step_progress = self._prev_dist - dist
         if not self.finished:
             nxt = self.gate_idx % len(self.gates)
@@ -393,11 +416,17 @@ class GateRaceEnv(SmoothnessMixin, ErrorIntegralMixin, GateRaceBase):
 
     N_RACE_OBS = 5
 
-    def __init__(self, *args, action_scale: float = ROBUST_ACTION_SCALE, ctrl_freq: int = ROBUST_CTRL_FREQ,
-                 smooth_weights=RACE_SMOOTH, race_obs: bool = True, **kwargs):
+    def __init__(
+        self,
+        *args,
+        action_scale: float = ROBUST_ACTION_SCALE,
+        ctrl_freq: int = ROBUST_CTRL_FREQ,
+        smooth_weights=RACE_SMOOTH,
+        race_obs: bool = True,
+        **kwargs,
+    ):
         self.RACE_OBS = bool(race_obs)
-        super().__init__(*args, action_scale=action_scale, ctrl_freq=ctrl_freq, smooth_weights=smooth_weights,
-                         **kwargs)
+        super().__init__(*args, action_scale=action_scale, ctrl_freq=ctrl_freq, smooth_weights=smooth_weights, **kwargs)
 
     def _observationSpace(self):
         space = super()._observationSpace()

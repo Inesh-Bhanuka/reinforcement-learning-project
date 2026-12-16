@@ -28,8 +28,13 @@ from quadrl.envs import HoverEnv, RobustHoverEnv
 from quadrl.rollout import PPOController, run_episode, tracking_metrics
 
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
-COLORS = {"PPO nominal": "#257de0", "PPO robust": "#f47230", "PPO smooth": "#00b894",
-          "PID ±25%": "#f2a600", "PID full": "#6a4ce2"}
+COLORS = {
+    "PPO nominal": "#257de0",
+    "PPO robust": "#f47230",
+    "PPO smooth": "#00b894",
+    "PID ±25%": "#f2a600",
+    "PID full": "#6a4ce2",
+}
 TRACED = ["PPO nominal", "PPO robust", "PPO smooth", "PID ±25%"]
 
 
@@ -82,12 +87,21 @@ def main() -> None:
     if args.sweep_json and Path(args.sweep_json).exists():
         rows = json.loads(Path(args.sweep_json).read_text())
         for name in specs:
-            cells = [r for r in rows if r["controller"] == name and r.get("motor_tau_ms", 0) == 0
-                     and r.get("motor_delay_phys", 0) == 0 and r.get("motor_delay_steps", 0) == 0]
+            cells = [
+                r
+                for r in rows
+                if r["controller"] == name
+                and r.get("motor_tau_ms", 0) == 0
+                and r.get("motor_delay_phys", 0) == 0
+                and r.get("motor_delay_steps", 0) == 0
+            ]
             rs = [r for r in cells if r.get("smooth_pct") is not None]  # cells where not every episode crashed
             if rs:
-                grid[name] = (np.mean([r["smooth_pct"] for r in rs]), np.mean([r["ss_err_cm"] for r in rs]),
-                              np.mean([r["crash_rate"] for r in cells]))
+                grid[name] = (
+                    np.mean([r["smooth_pct"] for r in rs]),
+                    np.mean([r["ss_err_cm"] for r in rs]),
+                    np.mean([r["crash_rate"] for r in cells]),
+                )
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
     fig = plt.figure(figsize=(13, 7.2))
@@ -103,16 +117,24 @@ def main() -> None:
         ax.axhline(0, color=TEXT2, lw=0.6)
         sm = np.abs(np.diff(u[:, 0])).mean()
         hz = "30 Hz" if name == "PPO nominal" else "48 Hz"
-        ax.set_title(f"{name} ({hz}):  mean |Δ| = {sm:.2f}% hover RPM per step", color=TEXT, fontsize=9.5,
-                     loc="left", pad=3)
+        ax.set_title(
+            f"{name} ({hz}):  mean |Δ| = {sm:.2f}% hover RPM per step", color=TEXT, fontsize=9.5, loc="left", pad=3
+        )
         ax.set_ylabel("% hover RPM", fontsize=9)
         style_axes(ax)
         if i < len(TRACED) - 1:
             ax.tick_params(labelbottom=False)
         else:
             ax.set_xlabel("time [s]")
-    fig.text(0.07, 0.915, f"Motor 1 command, nominal hover from the same start (seed {args.trace_seed})",
-             color=TEXT, fontsize=11.5, ha="left", va="bottom")
+    fig.text(
+        0.07,
+        0.915,
+        f"Motor 1 command, nominal hover from the same start (seed {args.trace_seed})",
+        color=TEXT,
+        fontsize=11.5,
+        ha="left",
+        va="bottom",
+    )
 
     ax = fig.add_subplot(gs[:, 1])
     for name in specs:
@@ -125,9 +147,16 @@ def main() -> None:
             ax.plot([x, gx], [y, gy], color=c, lw=1, alpha=0.5, zorder=2)
             if grid[name][2] > 0:
                 right = name == "PPO nominal"
-                ax.annotate(f"{100 * grid[name][2]:.1f}% crashed\n(error of survivors)", (gx, gy),
-                            xytext=(9 if right else -9, 0), textcoords="offset points", fontsize=8, color=TEXT2,
-                            va="center", ha="left" if right else "right")
+                ax.annotate(
+                    f"{100 * grid[name][2]:.1f}% crashed\n(error of survivors)",
+                    (gx, gy),
+                    xytext=(9 if right else -9, 0),
+                    textcoords="offset points",
+                    fontsize=8,
+                    color=TEXT2,
+                    va="center",
+                    ha="left" if right else "right",
+                )
     ax.set_xscale("log")
     ax.set_yscale("log")
     for a in (ax.xaxis, ax.yaxis):
@@ -141,9 +170,20 @@ def main() -> None:
     ax.set_title("Smoothness vs accuracy (lower left is better)", color=TEXT, fontsize=11.5, loc="left", pad=12)
     style_axes(ax)
     handles = [Line2D([], [], ls="", marker="o", ms=8, color=COLORS[n], label=n) for n in specs]
-    handles += [Line2D([], [], ls="", marker="o", ms=8, color=TEXT2, label=f"nominal hover ({args.seeds} seeds)"),
-                Line2D([], [], ls="", marker="o", ms=8, markerfacecolor="white", markeredgecolor=TEXT2, mew=2,
-                       label="mass × wind grid average")]
+    handles += [
+        Line2D([], [], ls="", marker="o", ms=8, color=TEXT2, label=f"nominal hover ({args.seeds} seeds)"),
+        Line2D(
+            [],
+            [],
+            ls="",
+            marker="o",
+            ms=8,
+            markerfacecolor="white",
+            markeredgecolor=TEXT2,
+            mew=2,
+            label="mass × wind grid average",
+        ),
+    ]
     ax.legend(handles=handles, frameon=False, fontsize=8.5, labelcolor=TEXT, loc="lower right")
     fig.savefig(args.out, dpi=150, facecolor="white", bbox_inches="tight")
     print(f"wrote {args.out}")

@@ -20,20 +20,35 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "docs" / "figures"
 COLORS = {"PPO racer": "#257de0", "PPO from scratch": "#f47230", "PID racer": "#00b894", "Hover zero-shot": "#f2a600"}
 TEXT, MUTED = "#191919", "#666666"
 
-plt.rcParams.update({
-    "font.size": 10, "text.color": TEXT, "axes.labelcolor": TEXT, "axes.edgecolor": MUTED, "xtick.color": MUTED,
-    "ytick.color": MUTED, "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
-    "axes.grid.axis": "y", "grid.color": "#e6e6e6", "grid.linewidth": 0.8, "legend.frameon": False,
-    "axes.titlesize": 11, "axes.titleweight": "bold", "axes.titlecolor": TEXT, "axes.titlelocation": "left",
-})
+plt.rcParams.update(
+    {
+        "font.size": 10,
+        "text.color": TEXT,
+        "axes.labelcolor": TEXT,
+        "axes.edgecolor": MUTED,
+        "xtick.color": MUTED,
+        "ytick.color": MUTED,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.grid": True,
+        "axes.grid.axis": "y",
+        "grid.color": "#e6e6e6",
+        "grid.linewidth": 0.8,
+        "legend.frameon": False,
+        "axes.titlesize": 11,
+        "axes.titleweight": "bold",
+        "axes.titlecolor": TEXT,
+        "axes.titlelocation": "left",
+    }
+)
 
 
 def learning_curve(ft: Path, scratch: Path | None, out: Path) -> None:
@@ -54,8 +69,13 @@ def learning_curve(ft: Path, scratch: Path | None, out: Path) -> None:
     for ax in axes:
         ax.set_xlabel("training steps [millions]")
     axes[0].legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2)
-    fig.text(0.01, 0.01, "Each point: one checkpoint, 5 episodes per track, deterministic policy, nominal dynamics.",
-             color=MUTED, fontsize=8)
+    fig.text(
+        0.01,
+        0.01,
+        "Each point: one checkpoint, 5 episodes per track, deterministic policy, nominal dynamics.",
+        color=MUTED,
+        fontsize=8,
+    )
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(out, dpi=150)
     plt.close(fig)
@@ -96,12 +116,22 @@ def track_figure(traj_dir: Path, out: Path, names=("PPO racer", "PID racer")) ->
                 seg = _gate_segment(g)
                 ax.plot(seg[:, 0], seg[:, 1], color=TEXT, lw=4, solid_capstyle="butt", zorder=5)
                 c, n = np.asarray(g["pos"][:2]), np.array([np.cos(g["yaw"]), np.sin(g["yaw"])])
-                off = c - 0.28 * n + 0.0
-                ax.annotate("", xy=c + 0.16 * n, xytext=c - 0.02 * n,
-                            arrowprops=dict(arrowstyle="->", color=MUTED, lw=1), zorder=6)
-                lab_pos = c + 0.42 * np.array([-n[1], n[0]]) * (1 if k % 2 == 0 else 1)
-                ax.text(*(c * 1.0 + 0.30 * (c / max(np.linalg.norm(c), 1e-6))), f"{k + 1}\n{g['pos'][2]:.2f} m",
-                        ha="center", va="center", fontsize=7.5, color=MUTED, zorder=6)
+                ax.annotate(
+                    "",
+                    xy=c + 0.16 * n,
+                    xytext=c - 0.02 * n,
+                    arrowprops=dict(arrowstyle="->", color=MUTED, lw=1),
+                    zorder=6,
+                )
+                ax.text(
+                    *(c * 1.0 + 0.30 * (c / max(np.linalg.norm(c), 1e-6))),
+                    f"{k + 1}\n{g['pos'][2]:.2f} m",
+                    ha="center",
+                    va="center",
+                    fontsize=7.5,
+                    color=MUTED,
+                    zorder=6,
+                )
         ax.set_aspect("equal")
         ax.grid(True, axis="both")
         ax.set_xlim(-2.2, 2.2)
@@ -136,8 +166,9 @@ def lap_times_figure(eval_json: Path, out: Path) -> None:
                 ax.scatter(i + rng.uniform(-0.12, 0.12, k), times, s=16, color=COLORS[name], alpha=0.75, lw=0)
                 ax.plot([i - 0.25, i + 0.25], [np.mean(times)] * 2, color=TEXT, lw=2)
                 ax.text(i + 0.3, np.mean(times), f"{np.mean(times):.2f} s", va="center", fontsize=8.5, color=TEXT)
-            ax.text(i, 0.02, f"finished {k}/{n}", transform=ax.get_xaxis_transform(), ha="center", fontsize=8,
-                    color=MUTED)
+            ax.text(
+                i, 0.02, f"finished {k}/{n}", transform=ax.get_xaxis_transform(), ha="center", fontsize=8, color=MUTED
+            )
         ax.set_xticks(range(len(names)))
         ax.set_xticklabels(names, fontsize=9)
         ax.set_xlim(-0.6, len(names) - 0.2)

@@ -23,8 +23,15 @@ import time as _time
 from quadrl import viz
 
 
-def replay(trajs: list[dict], gui: bool = True, speed: float = 1.0, loop: bool = False,
-           drone_scale: float = viz.DEFAULT_DRONE_SCALE, follow: bool = False, line_every: int = 2) -> int:
+def replay(
+    trajs: list[dict],
+    gui: bool = True,
+    speed: float = 1.0,
+    loop: bool = False,
+    drone_scale: float = viz.DEFAULT_DRONE_SCALE,
+    follow: bool = False,
+    line_every: int = 2,
+) -> int:
     """Play ``trajs`` back. Returns the number of frames shown."""
     import pybullet as p
 
@@ -40,9 +47,13 @@ def replay(trajs: list[dict], gui: bool = True, speed: float = 1.0, loop: bool =
         if gui:
             p.resetDebugVisualizerCamera(max(1.2, 1.3 * extent), 30, -28, center, physicsClientId=client)
             for k, tr in enumerate(trajs):  # legend in the top-left of the 3D view
-                p.addUserDebugText(viz.label(tr), [lo[0] - 0.3, hi[1] + 0.3, hi[2] + 0.3 - 0.12 * k],
-                                   textColorRGB=viz.hex_to_rgba01(viz.color_for(k))[:3], textSize=1.3,
-                                   physicsClientId=client)
+                p.addUserDebugText(
+                    viz.label(tr),
+                    [lo[0] - 0.3, hi[1] + 0.3, hi[2] + 0.3 - 0.12 * k],
+                    textColorRGB=viz.hex_to_rgba01(viz.color_for(k))[:3],
+                    textSize=1.3,
+                    physicsClientId=client,
+                )
 
         dt = 1.0 / max(int(tr["meta"].get("ctrl_freq", 30)) for tr in trajs)
         t0, t_end = min(float(tr["t"][0]) for tr in trajs), viz.duration(trajs)
@@ -57,21 +68,38 @@ def replay(trajs: list[dict], gui: bool = True, speed: float = 1.0, loop: bool =
                 t = t0 + step * dt
                 for k, (d, tr) in enumerate(zip(scene["drones"], trajs)):
                     i = viz.index_at(tr, t)
-                    p.resetBasePositionAndOrientation(d, tr["pos"][i].tolist(), tr["quat"][i].tolist(),
-                                                      physicsClientId=client)
+                    p.resetBasePositionAndOrientation(
+                        d, tr["pos"][i].tolist(), tr["quat"][i].tolist(), physicsClientId=client
+                    )
                     if gui and i - last[k] >= line_every:
-                        line_ids.append(p.addUserDebugLine(tr["pos"][last[k]].tolist(), tr["pos"][i].tolist(),
-                                                           viz.hex_to_rgba01(viz.color_for(k))[:3], lineWidth=2.5,
-                                                           physicsClientId=client))
+                        line_ids.append(
+                            p.addUserDebugLine(
+                                tr["pos"][last[k]].tolist(),
+                                tr["pos"][i].tolist(),
+                                viz.hex_to_rgba01(viz.color_for(k))[:3],
+                                lineWidth=2.5,
+                                physicsClientId=client,
+                            )
+                        )
                         last[k] = i
                 if gui:
-                    clock_text = p.addUserDebugText(f"t = {t:4.1f} s  ({speed:g}x)", [lo[0] - 0.3, hi[1] + 0.3, hi[2] + 0.45],
-                                                    textColorRGB=[0.1, 0.1, 0.1], textSize=1.3,
-                                                    replaceItemUniqueId=clock_text, physicsClientId=client)
+                    clock_text = p.addUserDebugText(
+                        f"t = {t:4.1f} s  ({speed:g}x)",
+                        [lo[0] - 0.3, hi[1] + 0.3, hi[2] + 0.45],
+                        textColorRGB=[0.1, 0.1, 0.1],
+                        textSize=1.3,
+                        replaceItemUniqueId=clock_text,
+                        physicsClientId=client,
+                    )
                     if follow:
                         cam = p.getDebugVisualizerCamera(physicsClientId=client)
-                        p.resetDebugVisualizerCamera(cam[10], cam[8], cam[9], trajs[0]["pos"][viz.index_at(trajs[0], t)].tolist(),
-                                                     physicsClientId=client)
+                        p.resetDebugVisualizerCamera(
+                            cam[10],
+                            cam[8],
+                            cam[9],
+                            trajs[0]["pos"][viz.index_at(trajs[0], t)].tolist(),
+                            physicsClientId=client,
+                        )
                     # real time: sleep until wall clock catches up with trajectory time / speed
                     lag = (t - t0) / speed - (_time.perf_counter() - start)
                     if lag > 0:
@@ -119,8 +147,14 @@ def main(argv: list[str] | None = None) -> None:
     import pybullet as p
 
     try:
-        n = replay(trajs, gui=gui, speed=args.speed, loop=args.loop, follow=args.follow,
-                   drone_scale=1.0 if args.true_scale else viz.DEFAULT_DRONE_SCALE)
+        n = replay(
+            trajs,
+            gui=gui,
+            speed=args.speed,
+            loop=args.loop,
+            follow=args.follow,
+            drone_scale=1.0 if args.true_scale else viz.DEFAULT_DRONE_SCALE,
+        )
     except (KeyboardInterrupt, p.error):  # window closed / Ctrl+C mid-playback
         if not gui:
             raise

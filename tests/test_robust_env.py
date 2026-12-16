@@ -58,8 +58,7 @@ def test_pid_same_authority_hovers_in_robust_env():
 
 
 # --------------------------------------------------------------------------- integral observation
-@pytest.mark.parametrize("kwargs,shape", [({}, 111), ({"integral_obs": False}, 108),
-                                          ({"error_history": 2}, 117)])
+@pytest.mark.parametrize("kwargs,shape", [({}, 111), ({"integral_obs": False}, 108), ({"error_history": 2}, 117)])
 def test_robust_obs_shape(kwargs, shape):
     env = RobustHoverEnv(**kwargs)
     obs, _ = env.reset(seed=0)
@@ -95,8 +94,9 @@ def test_integral_is_clipped_and_bounded():
     env.TARGET_POS = np.array([1.5, 0.0, 1.0])  # far: error clipped to 0.2 m
     for _ in range(10):
         obs, *_ = env.step(np.zeros((1, 4), dtype=np.float32))
-    assert env.err_integral[0] == pytest.approx(-0.2 * env.CTRL_TIMESTEP * sum(
-        np.exp(-env.CTRL_TIMESTEP / 4.0) ** k for k in range(10)), rel=1e-6)
+    assert env.err_integral[0] == pytest.approx(
+        -0.2 * env.CTRL_TIMESTEP * sum(np.exp(-env.CTRL_TIMESTEP / 4.0) ** k for k in range(10)), rel=1e-6
+    )
     assert np.all(np.abs(obs[0, -3:]) <= 1.0)
     env.close()
 
@@ -183,7 +183,10 @@ def test_randomisation_is_deterministic_per_seed():
     p = env.dr_params
     assert 0.8 <= p.mass_scale <= 1.2 and 0 <= p.motor_tau <= 0.05 and 0 <= p.motor_delay_phys <= 4
     assert np.all((p.motor_efficiency >= 0.95) & (p.motor_efficiency <= 1.05))
-    assert "randomization" in trajs[0]["meta"] and trajs[0]["meta"]["randomization"]["mass_scale"] == params[0]["mass_scale"]
+    assert (
+        "randomization" in trajs[0]["meta"]
+        and trajs[0]["meta"]["randomization"]["mass_scale"] == params[0]["mass_scale"]
+    )
     env.close()
 
 
@@ -224,10 +227,30 @@ def test_curriculum_scaling():
 
 # --------------------------------------------------------------------------- training script
 def test_train_robust_smoke(tmp_path):
-    cmd = [sys.executable, str(ROOT / "scripts" / "train_robust.py"), "--timesteps", "64", "--n-envs", "2",
-           "--rollout-size", "32", "--batch-size", "16", "--eval-freq", "32", "--out", str(tmp_path)]
-    subprocess.run(cmd, check=True, cwd=ROOT, env={**__import__("os").environ, "PYTHONPATH": str(ROOT)},
-                   capture_output=True, timeout=300)
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts" / "train_robust.py"),
+        "--timesteps",
+        "64",
+        "--n-envs",
+        "2",
+        "--rollout-size",
+        "32",
+        "--batch-size",
+        "16",
+        "--eval-freq",
+        "32",
+        "--out",
+        str(tmp_path),
+    ]
+    subprocess.run(
+        cmd,
+        check=True,
+        cwd=ROOT,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT)},
+        capture_output=True,
+        timeout=300,
+    )
     runs = [d for d in tmp_path.iterdir() if (d / "final_model.zip").exists()]
     assert runs and (runs[0] / "best_model.zip").exists()
     from stable_baselines3 import PPO
@@ -248,8 +271,24 @@ def test_record_with_perturbation_flags_stores_it_for_the_viewer(tmp_path):
         spec.loader.exec_module(mod)
         return mod
 
-    load("record").main(["--pid-robust", "--pid", "--mass", "1.1", "--wind", "1.0", "--wind-heading", "90",
-                         "--max-steps", "20", "--prefix", "windy", "--out", str(tmp_path)])
+    load("record").main(
+        [
+            "--pid-robust",
+            "--pid",
+            "--mass",
+            "1.1",
+            "--wind",
+            "1.0",
+            "--wind-heading",
+            "90",
+            "--max-steps",
+            "20",
+            "--prefix",
+            "windy",
+            "--out",
+            str(tmp_path),
+        ]
+    )
     files = sorted(tmp_path.glob("windy_*.npz"))
     assert len(files) == 2
     traj = load_trajectory(tmp_path / "windy_pid_25_seed0.npz")

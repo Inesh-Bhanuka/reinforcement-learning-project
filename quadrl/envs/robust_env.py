@@ -57,12 +57,31 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from gymnasium import spaces
 
 from quadrl.envs.hover_env import HoverEnv
 from quadrl.envs.waypoint_env import WaypointEnv
+
+__all__ = [
+    "ROBUST_ACTION_SCALE",
+    "ROBUST_CTRL_FREQ",
+    "SMOOTH_PRESET",
+    "ErrorIntegralMixin",
+    "RobustHoverEnv",
+    "RobustWaypointEnv",
+    "SmoothWeights",
+    "SmoothnessMixin",
+]
+
+# Type checkers see the mixins as HoverEnvs (for the simulator attributes they use);
+# at runtime they are plain mixins.
+if TYPE_CHECKING:
+    _EnvBase = HoverEnv
+else:
+    _EnvBase = object
 
 #: Phase 3 defaults.
 ROBUST_ACTION_SCALE = 0.25
@@ -87,7 +106,7 @@ class SmoothWeights:
 SMOOTH_PRESET = SmoothWeights(rate=1.0, jerk=0.5, tilt=0.1, spin=0.01, precision=0.5, precision_scale=0.03)
 
 
-class ErrorIntegralMixin:
+class ErrorIntegralMixin(_EnvBase):
     """Appends a leaky integral (and optionally a short history) of the position error to the obs."""
 
     def __init__(
@@ -140,7 +159,9 @@ class ErrorIntegralMixin:
         obs = super()._computeObs()  # target-relative; waypoint envs update TARGET_POS in here first
         err = np.asarray(obs[0, 0:3], dtype=float)
         target = np.asarray(self.TARGET_POS, dtype=float)
-        if self._last_target is not None and not np.allclose(target, self._last_target):
+        # Exact equality first: the target is unchanged on almost every step and allclose is slow.
+        last = self._last_target
+        if last is not None and not ((target == last).all() or np.allclose(target, last)):
             self.err_integral = self.err_integral * self.INTEGRAL_KEEP
             self._err_hist.clear()
         self._last_target = target.copy()
@@ -162,11 +183,11 @@ class ErrorIntegralMixin:
         return np.hstack([obs, np.concatenate(extra).reshape(1, -1)]).astype(np.float32)
 
     def trajectory_extras(self) -> dict:
-        base = getattr(super(), "trajectory_extras", lambda: {})()
+        base: dict[str, Any] = getattr(super(), "trajectory_extras", dict)()
         return {**base, "action_scale": self.ACTION_SCALE, "integral_obs": self.INTEGRAL_OBS}
 
 
-class SmoothnessMixin:
+class SmoothnessMixin(_EnvBase):
     """Adds the optional :class:`SmoothWeights` terms to the env's reward (off by default)."""
 
     def __init__(self, *args, smooth_weights: SmoothWeights | None = None, smooth_scale: float = 1.0, **kwargs):
@@ -203,7 +224,7 @@ class SmoothnessMixin:
         return float(r + self.smooth_scale * sum(self.smooth_terms().values()))
 
     def trajectory_extras(self) -> dict:
-        base = getattr(super(), "trajectory_extras", lambda: {})()
+        base: dict[str, Any] = getattr(super(), "trajectory_extras", dict)()
         w = self.SMOOTH_WEIGHTS
         return {**base, "smooth_weights": None if w is None else asdict(w)}
 

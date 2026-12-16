@@ -42,8 +42,10 @@ def trajectory_to_json(traj: dict, max_points: int = 3000) -> dict:
         idx = np.unique(np.linspace(0, n - 1, max_points).round().astype(int))
     meta = traj["meta"]
     try:
-        metrics = {k: (None if v is None else (bool(v) if isinstance(v, (bool, np.bool_)) else round(float(v), 4)))
-                   for k, v in tracking_metrics(traj).items()}
+        metrics = {
+            k: (None if v is None else (bool(v) if isinstance(v, (bool, np.bool_)) else round(float(v), 4)))
+            for k, v in tracking_metrics(traj).items()
+        }
     except Exception:  # metrics are a nice-to-have; never block the export
         metrics = {}
     out = {
@@ -68,21 +70,29 @@ def trajectory_to_json(traj: dict, max_points: int = 3000) -> dict:
     if meta.get("waypoints"):
         out["waypoints"] = _r(meta["waypoints"], 4)
     if meta.get("gates"):
-        out["gates"] = [{"pos": _r(g["pos"], 4), "yaw": float(g.get("yaw", 0.0)), "size": float(g.get("size", 0.5))}
-                        for g in meta["gates"]]
+        out["gates"] = [
+            {"pos": _r(g["pos"], 4), "yaw": float(g.get("yaw", 0.0)), "size": float(g.get("size", 0.5))}
+            for g in meta["gates"]
+        ]
         # Gate passes: the target jumps to the next gate at each pass (the last pass ends the episode).
         tgt = np.asarray(traj["target"])
         jumps = np.flatnonzero(np.any(np.abs(np.diff(tgt, axis=0)) > 1e-6, axis=1)) + 1
         pass_times = [float(traj["t"][i]) for i in jumps]
         if meta.get("finished"):
             pass_times.append(float(traj["t"][-1]))
-        out["race"] = {"n_gates": len(meta["gates"]), "laps": int(meta.get("laps", 1)),
-                       "track": meta.get("track"), "lap_times": [round(float(x), 3) for x in meta.get("lap_times", [])],
-                       "pass_times": [round(x, 4) for x in pass_times], "finished": bool(meta.get("finished"))}
+        out["race"] = {
+            "n_gates": len(meta["gates"]),
+            "laps": int(meta.get("laps", 1)),
+            "track": meta.get("track"),
+            "lap_times": [round(float(x), 3) for x in meta.get("lap_times", [])],
+            "pass_times": [round(x, 4) for x in pass_times],
+            "finished": bool(meta.get("finished")),
+        }
     rnd = meta.get("randomization")
     if rnd:  # domain-randomisation perturbation of this episode (wind is drawn as an arrow)
-        out["perturbation"] = {k: rnd[k] for k in ("mass_scale", "wind_force", "wind_accel", "motor_tau",
-                                                   "motor_delay_phys") if k in rnd}
+        out["perturbation"] = {
+            k: rnd[k] for k in ("mass_scale", "wind_force", "wind_accel", "motor_tau", "motor_delay_phys") if k in rnd
+        }
     for k in ("note", "demo"):
         if k in meta:
             out[k] = meta[k]
@@ -154,7 +164,7 @@ def build_standalone(payload: dict, viewer_dir: Path = VIEWER_DIR) -> str:
     data = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
     html = _between(html, "style", f"<style>\n{css}</style>")
     html = _between(html, "data", f'<script type="application/json" id="quadrl-data">{data}</script>')
-    html = _between(html, "app", "<script type=\"module\">\n" + script.replace("</script", "<\\/script") + "</script>")
+    html = _between(html, "app", '<script type="module">\n' + script.replace("</script", "<\\/script") + "</script>")
     return html
 
 
@@ -164,8 +174,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--out", default=str(VIEWER_DIR / "data"), help="data directory (default: viewer/data)")
     ap.add_argument("--title", default=None, help="shown in the viewer header")
     ap.add_argument("--max-points", type=int, default=3000, help="downsample longer trajectories")
-    ap.add_argument("--standalone", nargs="?", const=str(VIEWER_DIR / "standalone.html"), default=None,
-                    metavar="PATH", help="also write a self-contained HTML file (default: viewer/standalone.html)")
+    ap.add_argument(
+        "--standalone",
+        nargs="?",
+        const=str(VIEWER_DIR / "standalone.html"),
+        default=None,
+        metavar="PATH",
+        help="also write a self-contained HTML file (default: viewer/standalone.html)",
+    )
     args = ap.parse_args(argv)
 
     trajs = viz.load_many(args.trajectories)

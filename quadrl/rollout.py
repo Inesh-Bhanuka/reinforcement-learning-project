@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -55,7 +55,7 @@ def run_episode(env, controller: Controller, seed: int | None = None, max_steps:
     """Roll out one episode and return a trajectory dict (see module docstring)."""
     obs, info = env.reset(seed=seed)
     controller.reset()
-    rows = {k: [] for k in ("t", "pos", "quat", "rpy", "vel", "target", "action", "reward")}
+    rows: dict[str, list] = {k: [] for k in ("t", "pos", "quat", "rpy", "vel", "target", "action", "reward")}
     crashed, steps = False, 0
     while True:
         action = np.asarray(controller.act(obs, env), dtype=np.float32).reshape(env.action_space.shape)
@@ -74,14 +74,14 @@ def run_episode(env, controller: Controller, seed: int | None = None, max_steps:
             # Envs that can also terminate on success say which it was.
             crashed = bool(info.get("crashed", terminated))
             break
-    traj = {k: np.asarray(v) for k, v in rows.items()}
+    traj: dict[str, Any] = {k: np.asarray(v) for k, v in rows.items()}
     traj["meta"] = {
         "controller": getattr(controller, "name", type(controller).__name__),
         "seed": seed,
         "env": type(env).__name__,
         "ctrl_freq": int(env.CTRL_FREQ),
         "crashed": crashed,
-        **(getattr(env, "trajectory_extras", lambda: {})()),
+        **getattr(env, "trajectory_extras", dict)(),
     }
     return traj
 

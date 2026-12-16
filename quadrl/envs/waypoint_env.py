@@ -33,7 +33,6 @@ income), and a first training run duly learned to dawdle.
 from __future__ import annotations
 
 import numpy as np
-
 from gym_pybullet_drones.envs.BaseRLAviary import BaseRLAviary
 from gym_pybullet_drones.utils.enums import DroneModel, Physics
 
@@ -125,7 +124,7 @@ class WaypointEnv(HoverEnv):
         self._final_reached = False
         self._dwell = 0
         self._ctrl_steps = 0
-        self._prev_dist = None
+        self._prev_dist: float | None = None
         self._step_progress = 0.0
         self._step_bonus = 0.0
         self._pending_update = False

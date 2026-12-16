@@ -35,13 +35,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quadrl.baselines.race_pid import PID_BEST, RacePIDController  # noqa: E402
-from quadrl.envs import GateRaceEnv  # noqa: E402
-from quadrl.randomization import randomized  # noqa: E402
-from quadrl.rollout import PPOController, run_episode, save_trajectory  # noqa: E402
+from quadrl.baselines.race_pid import PID_BEST, RacePIDController
+from quadrl.envs import GateRaceEnv
+from quadrl.randomization import RACE_DR, randomized
+from quadrl.rollout import PPOController, run_episode, save_trajectory
 
 ROOT = Path(__file__).resolve().parent.parent
-
 
 
 class HoverZeroShot(PPOController):
@@ -68,9 +67,6 @@ def _env(track, laps, jitter, dr):
     if jitter:
         kw.update(gate_jitter_pos=0.15, gate_jitter_yaw=0.25)
     if dr:
-        sys.path.insert(0, str(ROOT / "scripts"))
-        from train_race import RACE_DR
-
         return randomized(GateRaceEnv)(randomization=RACE_DR, **kw)
     return GateRaceEnv(**kw)
 
@@ -80,11 +76,17 @@ def episode_metrics(tr: dict, action_scale: float) -> dict:
     speed = np.linalg.norm(tr["vel"], axis=1)
     da = np.abs(np.diff(tr["action"], axis=0)).mean() if len(tr["action"]) > 1 else 0.0
     return {
-        "finished": bool(m["finished"]), "crashed": bool(m["crashed"]), "frame_hit": bool(m.get("frame_hit")),
-        "gates_passed": int(m["gates_passed"]), "gates_total": int(m["gates_total"]),
-        "lap_times": [float(x) for x in m["lap_times"]], "time": float(tr["t"][-1]),
+        "finished": bool(m["finished"]),
+        "crashed": bool(m["crashed"]),
+        "frame_hit": bool(m.get("frame_hit")),
+        "gates_passed": int(m["gates_passed"]),
+        "gates_total": int(m["gates_total"]),
+        "lap_times": [float(x) for x in m["lap_times"]],
+        "time": float(tr["t"][-1]),
         "race_time": float(sum(m["lap_times"])) if m["finished"] else None,
-        "return": float(tr["reward"].sum()), "max_speed": float(speed.max()), "mean_speed": float(speed.mean()),
+        "return": float(tr["reward"].sum()),
+        "max_speed": float(speed.max()),
+        "mean_speed": float(speed.mean()),
         "smooth_pct": float(da * action_scale * 100),
         "max_tilt_deg": float(np.degrees(np.abs(tr["rpy"][:, :2]).max())),
     }
@@ -110,16 +112,24 @@ def summarise(eps: list[dict]) -> dict:
     n = len(eps)
     laps = [t for e in eps for t in e["lap_times"]]
     race = [e["race_time"] for e in eps if e["race_time"] is not None]
-    mean = lambda k: float(np.mean([e[k] for e in eps]))  # noqa: E731
+    mean = lambda k: float(np.mean([e[k] for e in eps]))
     return {
-        "n": n, "finish_rate": sum(e["finished"] for e in eps) / n, "crash_rate": sum(e["crashed"] for e in eps) / n,
-        "gates_passed": int(sum(e["gates_passed"] for e in eps)), "gates_total": int(sum(e["gates_total"] for e in eps)),
-        "lap_mean": float(np.mean(laps)) if laps else None, "lap_best": float(np.min(laps)) if laps else None,
+        "n": n,
+        "finish_rate": sum(e["finished"] for e in eps) / n,
+        "crash_rate": sum(e["crashed"] for e in eps) / n,
+        "gates_passed": int(sum(e["gates_passed"] for e in eps)),
+        "gates_total": int(sum(e["gates_total"] for e in eps)),
+        "lap_mean": float(np.mean(laps)) if laps else None,
+        "lap_best": float(np.min(laps)) if laps else None,
         "lap2_mean": float(np.mean([e["lap_times"][1] for e in eps if len(e["lap_times"]) > 1]))
-        if any(len(e["lap_times"]) > 1 for e in eps) else None,
-        "race_time": float(np.mean(race)) if race else None, "return": mean("return"),
-        "max_speed": float(np.max([e["max_speed"] for e in eps])), "mean_speed": mean("mean_speed"),
-        "smooth_pct": mean("smooth_pct"), "max_tilt_deg": mean("max_tilt_deg"),
+        if any(len(e["lap_times"]) > 1 for e in eps)
+        else None,
+        "race_time": float(np.mean(race)) if race else None,
+        "return": mean("return"),
+        "max_speed": float(np.max([e["max_speed"] for e in eps])),
+        "mean_speed": mean("mean_speed"),
+        "smooth_pct": mean("smooth_pct"),
+        "max_tilt_deg": mean("max_tilt_deg"),
     }
 
 
@@ -128,17 +138,21 @@ def fmt(v, nd=2):
 
 
 def markdown(results: dict, title: str) -> str:
-    lines = [f"## {title}", "",
-             "| Track | Controller | Laps completed | Crashes | Gates passed | Race time [s] | Mean lap [s] | "
-             "Best lap [s] | Lap 2 [s] | Max speed [m/s] | Mean speed [m/s] | Smoothness [% RPM] | Max tilt [deg] |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    lines = [
+        f"## {title}",
+        "",
+        "| Track | Controller | Laps completed | Crashes | Gates passed | Race time [s] | Mean lap [s] | "
+        "Best lap [s] | Lap 2 [s] | Max speed [m/s] | Mean speed [m/s] | Smoothness [% RPM] | Max tilt [deg] |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
     for track, per in results.items():
         for name, s in per.items():
             lines.append(
                 f"| {track} | {name} | {s['finish_rate'] * 100:.0f}% | {s['crash_rate'] * 100:.0f}% | "
                 f"{s['gates_passed']}/{s['gates_total']} | {fmt(s['race_time'])} | {fmt(s['lap_mean'])} | "
                 f"{fmt(s['lap_best'])} | {fmt(s['lap2_mean'])} | {s['max_speed']:.2f} | {s['mean_speed']:.2f} | "
-                f"{s['smooth_pct']:.2f} | {s['max_tilt_deg']:.0f} |")
+                f"{s['smooth_pct']:.2f} | {s['max_tilt_deg']:.0f} |"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -172,8 +186,13 @@ def main(argv=None):
     ap.add_argument("--ppo", default=str(ROOT / "models/race_ppo.zip"))
     ap.add_argument("--ppo-scratch", default=None, help="also evaluate the from-scratch racer")
     ap.add_argument("--hover", default=str(ROOT / "models/hover_smooth_ppo.zip"), help="'' to skip zero-shot")
-    ap.add_argument("--models", nargs="+", default=[], metavar="LABEL=PATH",
-                    help="more PPO racers to evaluate (e.g. other training seeds)")
+    ap.add_argument(
+        "--models",
+        nargs="+",
+        default=[],
+        metavar="LABEL=PATH",
+        help="more PPO racers to evaluate (e.g. other training seeds)",
+    )
     ap.add_argument("--no-pid", action="store_true")
     ap.add_argument("--tracks", nargs="+", default=["circle", "figure8"])
     ap.add_argument("--laps", type=int, default=2)
@@ -199,16 +218,25 @@ def main(argv=None):
             per = [res[t][p] for t in args.tracks]
             fin = float(np.mean([s["finish_rate"] for s in per]))
             rt = [s["race_time"] for s in per]
-            rows.append({"path": p, "steps": step_of(p), "finish_rate": fin,
-                         "crash_rate": float(np.mean([s["crash_rate"] for s in per])),
-                         "return": float(np.mean([s["return"] for s in per])),
-                         "race_time": float(np.mean(rt)) if all(r is not None for r in rt) else None,
-                         "gate_frac": float(np.mean([s["gates_passed"] / s["gates_total"] for s in per])),
-                         "smooth_pct": float(np.mean([s["smooth_pct"] for s in per])),
-                         "per_track": {t: res[t][p] for t in args.tracks}})
+            rows.append(
+                {
+                    "path": p,
+                    "steps": step_of(p),
+                    "finish_rate": fin,
+                    "crash_rate": float(np.mean([s["crash_rate"] for s in per])),
+                    "return": float(np.mean([s["return"] for s in per])),
+                    "race_time": float(np.mean(rt)) if all(r is not None for r in rt) else None,
+                    "gate_frac": float(np.mean([s["gates_passed"] / s["gates_total"] for s in per])),
+                    "smooth_pct": float(np.mean([s["smooth_pct"] for s in per])),
+                    "per_track": {t: res[t][p] for t in args.tracks},
+                }
+            )
             r = rows[-1]
-            print(f"{p}: finish {fin:.2f} crash {r['crash_rate']:.2f} gates {r['gate_frac']:.2f} "
-                  f"race {fmt(r['race_time'])} s return {r['return']:.1f} smooth {r['smooth_pct']:.2f}", flush=True)
+            print(
+                f"{p}: finish {fin:.2f} crash {r['crash_rate']:.2f} gates {r['gate_frac']:.2f} "
+                f"race {fmt(r['race_time'])} s return {r['return']:.1f} smooth {r['smooth_pct']:.2f}",
+                flush=True,
+            )
         best = sorted(rows, key=rank_key)[0]
         print(f"\nbest: {best['path']}")
         if args.curve:
@@ -244,9 +272,11 @@ def main(argv=None):
     mdp.parent.mkdir(parents=True, exist_ok=True)
     sections = {k: markdown(v["summary"], v["title"]) for k, v in prev.items()}
     order = [k for k in ("nominal", "nominal_jitter", "dr", "dr_jitter") if k in sections]
-    mdp.write_text("# Gate racing results\n\nGenerated by `scripts/eval_race.py`. Race time = both laps, finished "
-                   "runs only; lap 1 includes the take-off from the start pad. Smoothness = mean |Δcommand| per "
-                   "control step in % of hover RPM.\n\n" + "\n".join(sections[k] for k in order))
+    mdp.write_text(
+        "# Gate racing results\n\nGenerated by `scripts/eval_race.py`. Race time = both laps, finished "
+        "runs only; lap 1 includes the take-off from the start pad. Smoothness = mean |Δcommand| per "
+        "control step in % of hover RPM.\n\n" + "\n".join(sections[k] for k in order)
+    )
     print(f"wrote {out} and {mdp}")
 
 

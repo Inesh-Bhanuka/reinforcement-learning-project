@@ -32,7 +32,7 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import EvalCallback
 from stable_baselines3.common.env_util import make_vec_env
-from stable_baselines3.common.vec_env import SubprocVecEnv, DummyVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from quadrl.envs import WaypointEnv
 
@@ -43,16 +43,27 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--n-envs", type=int, default=8)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--subproc", action="store_true", help="run envs in subprocesses (faster on multi-core)")
-    p.add_argument("--init-from", type=Path, default=None,
-                   help="PPO .zip to fine-tune from (e.g. models/hover_ppo.zip); omit to train from scratch")
-    p.add_argument("--lr", type=float, default=None,
-                   help="learning rate (default: 1e-4 when fine-tuning, 3e-4 from scratch)")
-    p.add_argument("--reset-critic", action="store_true",
-                   help="fine-tune only: re-initialise the value network (the hover critic is fitted "
-                        "to a different reward scale)")
-    p.add_argument("--init-log-std", type=float, default=None,
-                   help="fine-tune only: raise the policy's log std to at least this value so it "
-                        "explores again (the hover policy ends near -2.1, std ~0.12)")
+    p.add_argument(
+        "--init-from",
+        type=Path,
+        default=None,
+        help="PPO .zip to fine-tune from (e.g. models/hover_ppo.zip); omit to train from scratch",
+    )
+    p.add_argument(
+        "--lr", type=float, default=None, help="learning rate (default: 1e-4 when fine-tuning, 3e-4 from scratch)"
+    )
+    p.add_argument(
+        "--reset-critic",
+        action="store_true",
+        help="fine-tune only: re-initialise the value network (the hover critic is fitted to a different reward scale)",
+    )
+    p.add_argument(
+        "--init-log-std",
+        type=float,
+        default=None,
+        help="fine-tune only: raise the policy's log std to at least this value so it "
+        "explores again (the hover policy ends near -2.1, std ~0.12)",
+    )
     p.add_argument("--mode", choices=["reach", "timed"], default="reach", help="waypoint advance rule")
     p.add_argument("--eval-freq", type=int, default=20_000, help="evaluate every N total steps")
     p.add_argument("--torch-threads", type=int, default=None, help="torch.set_num_threads (default: torch's)")
@@ -89,8 +100,9 @@ def main() -> None:
 
     env_kwargs = dict(mode=args.mode)
     vec_cls = SubprocVecEnv if args.subproc else DummyVecEnv
-    train_env = make_vec_env(WaypointEnv, n_envs=args.n_envs, seed=args.seed, vec_env_cls=vec_cls,
-                             env_kwargs=env_kwargs)
+    train_env = make_vec_env(
+        WaypointEnv, n_envs=args.n_envs, seed=args.seed, vec_env_cls=vec_cls, env_kwargs=env_kwargs
+    )
     eval_env = make_vec_env(WaypointEnv, n_envs=1, seed=args.seed + 1000, env_kwargs=env_kwargs)
 
     n_steps = max(2048 // args.n_envs, 64)  # ~2048 samples per update in total
@@ -108,8 +120,10 @@ def main() -> None:
             verbose=1,
         )
         prepare_finetune(model, args.reset_critic, args.init_log_std)
-        print(f"Fine-tuning from {args.init_from} (lr={lr}, reset_critic={args.reset_critic}, "
-              f"init_log_std={args.init_log_std})")
+        print(
+            f"Fine-tuning from {args.init_from} (lr={lr}, reset_critic={args.reset_critic}, "
+            f"init_log_std={args.init_log_std})"
+        )
     else:
         model = PPO(
             "MlpPolicy",
@@ -139,8 +153,7 @@ def main() -> None:
     )
 
     # reset_num_timesteps=True so the fine-tune's step axis starts at 0, like scratch.
-    model.learn(total_timesteps=args.timesteps, callback=eval_cb, tb_log_name=run_dir.name,
-                reset_num_timesteps=True)
+    model.learn(total_timesteps=args.timesteps, callback=eval_cb, tb_log_name=run_dir.name, reset_num_timesteps=True)
     model.save(run_dir / "final_model")
     print(f"\nSaved models to {run_dir}  (best_model.zip, final_model.zip)")
 

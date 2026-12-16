@@ -28,14 +28,29 @@ C_FT, C_SCRATCH, C_ZERO = "#257de0", "#f47230", "#00b894"
 TEXT, SECONDARY, GRID = "#191919", "#666666", "#e6e6e6"
 LABEL_BOX = dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="none", alpha=0.85)
 
-plt.rcParams.update({
-    "figure.facecolor": "white", "axes.facecolor": "white", "savefig.facecolor": "white",
-    "text.color": TEXT, "axes.labelcolor": TEXT, "axes.edgecolor": SECONDARY,
-    "xtick.color": SECONDARY, "ytick.color": SECONDARY, "axes.titlecolor": TEXT,
-    "axes.spines.top": False, "axes.spines.right": False,
-    "axes.grid": True, "axes.grid.axis": "y", "grid.color": GRID, "grid.linewidth": 0.8,
-    "lines.linewidth": 2, "font.size": 10, "axes.titlesize": 11, "legend.frameon": False,
-})
+plt.rcParams.update(
+    {
+        "figure.facecolor": "white",
+        "axes.facecolor": "white",
+        "savefig.facecolor": "white",
+        "text.color": TEXT,
+        "axes.labelcolor": TEXT,
+        "axes.edgecolor": SECONDARY,
+        "xtick.color": SECONDARY,
+        "ytick.color": SECONDARY,
+        "axes.titlecolor": TEXT,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.grid": True,
+        "axes.grid.axis": "y",
+        "grid.color": GRID,
+        "grid.linewidth": 0.8,
+        "lines.linewidth": 2,
+        "font.size": 10,
+        "axes.titlesize": 11,
+        "legend.frameon": False,
+    }
+)
 
 
 def zero_shot_eval(model_path: Path, n_episodes: int = 30, seed: int = 1000) -> tuple[float, float]:
@@ -53,8 +68,14 @@ def zero_shot_eval(model_path: Path, n_episodes: int = 30, seed: int = 1000) -> 
         if locals_["done"]:
             successes.append(bool(locals_["info"].get("is_success", False)))
 
-    rets, _ = evaluate_policy(PPO.load(str(model_path), device="cpu"), env, n_eval_episodes=n_episodes,
-                              deterministic=True, return_episode_rewards=True, callback=grab)
+    rets, _ = evaluate_policy(
+        PPO.load(str(model_path), device="cpu"),
+        env,
+        n_eval_episodes=n_episodes,
+        deterministic=True,
+        return_episode_rewards=True,
+        callback=grab,
+    )
     env.close()
     return float(np.mean(rets)), float(np.mean(successes))
 
@@ -107,17 +128,25 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
     for label, tr, c in trajs:
         ax_xy.plot(tr["pos"][:, 0], tr["pos"][:, 1], color=c, label=label)
         if tr["meta"]["crashed"]:
-            ax_xy.plot(*tr["pos"][-1, :2], marker="x", color=c, markersize=9, markeredgewidth=2,
-                       linestyle="none")
+            ax_xy.plot(*tr["pos"][-1, :2], marker="x", color=c, markersize=9, markeredgewidth=2, linestyle="none")
     start = trajs[0][1]["pos"][0]
     ax_xy.plot(*start[:2], marker="s", color=SECONDARY, markersize=7, linestyle="none")
-    ax_xy.annotate("start", start[:2], textcoords="offset points", xytext=(-8, -3), ha="right",
-                   va="top", color=SECONDARY, bbox=LABEL_BOX)
+    ax_xy.annotate(
+        "start",
+        start[:2],
+        textcoords="offset points",
+        xytext=(-8, -3),
+        ha="right",
+        va="top",
+        color=SECONDARY,
+        bbox=LABEL_BOX,
+    )
     for i, w in enumerate(wps):
         ax_xy.add_patch(plt.Circle(w[:2], r, fill=False, color=TEXT, linewidth=1, linestyle=":"))
         ax_xy.plot(*w[:2], marker="o", color=TEXT, markersize=4, linestyle="none")
-        ax_xy.annotate(f"{i + 1}", w[:2], textcoords="offset points", xytext=(9, 7), color=TEXT,
-                       fontweight="bold", bbox=LABEL_BOX)
+        ax_xy.annotate(
+            f"{i + 1}", w[:2], textcoords="offset points", xytext=(9, 7), color=TEXT, fontweight="bold", bbox=LABEL_BOX
+        )
     ax_xy.set_aspect("equal")
     ax_xy.set_xlim(-1.35, 1.35)
     ax_xy.set_ylim(-1.35, 1.35)
@@ -127,8 +156,15 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
 
     # Altitude: flown z per policy, and the active waypoint's z for the first policy.
     ref = trajs[0][1]
-    ax_z.plot(ref["t"], ref["target"][:, 2], color=TEXT, linewidth=1, linestyle=":",
-              drawstyle="steps-post", label="active waypoint z")
+    ax_z.plot(
+        ref["t"],
+        ref["target"][:, 2],
+        color=TEXT,
+        linewidth=1,
+        linestyle=":",
+        drawstyle="steps-post",
+        label="active waypoint z",
+    )
     for label, tr, c in trajs:
         ax_z.plot(tr["t"], tr["pos"][:, 2], color=c, label=label)
     ax_z.set_ylabel("altitude z [m]")
@@ -142,8 +178,17 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
     ax_d.axhline(r, color=TEXT, linewidth=1, linestyle=":")
     ax_d.set_ylim(bottom=0)
     ax_d.set_xlim(0, max(tr["t"][-1] for _, tr, _ in trajs) * 1.01)
-    ax_d.annotate("reach radius", (0, r), textcoords="offset points", xytext=(3, -3),
-                  ha="left", va="top", color=SECONDARY, fontsize=8.5, bbox=LABEL_BOX)
+    ax_d.annotate(
+        "reach radius",
+        (0, r),
+        textcoords="offset points",
+        xytext=(3, -3),
+        ha="left",
+        va="top",
+        color=SECONDARY,
+        fontsize=8.5,
+        bbox=LABEL_BOX,
+    )
     ax_d.set_xlabel("time [s]")
     ax_d.set_ylabel("dist. to waypoint [m]")
 
@@ -154,10 +199,14 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
 
     handles, labels = ax_z.get_legend_handles_labels()
     order = list(range(1, len(handles))) + [0]
-    fig.legend([handles[k] for k in order], [labels[k] for k in order], loc="upper right",
-               ncol=len(handles), bbox_to_anchor=(0.99, 0.985))
-    fig.suptitle(f"Waypoint course, seed {meta.get('seed')}", x=0.01, y=0.985, ha="left", color=TEXT,
-                 fontsize=12)
+    fig.legend(
+        [handles[k] for k in order],
+        [labels[k] for k in order],
+        loc="upper right",
+        ncol=len(handles),
+        bbox_to_anchor=(0.99, 0.985),
+    )
+    fig.suptitle(f"Waypoint course, seed {meta.get('seed')}", x=0.01, y=0.985, ha="left", color=TEXT, fontsize=12)
     fig.subplots_adjust(left=0.06, right=0.99, top=0.86, bottom=0.1)
     fig.savefig(out, dpi=150)
     plt.close(fig)
@@ -167,8 +216,9 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ft", type=Path, required=True, help="fine-tune run dir (has evaluations.npz)")
     p.add_argument("--scratch", type=Path, default=None, help="from-scratch run dir")
-    p.add_argument("--hover", type=Path, default=Path("models/hover_ppo.zip"),
-                   help="hover model for the zero-shot reference line")
+    p.add_argument(
+        "--hover", type=Path, default=Path("models/hover_ppo.zip"), help="hover model for the zero-shot reference line"
+    )
     p.add_argument("--summary", type=Path, default=Path("results/waypoint_eval.json"))
     p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"))
     p.add_argument("--seed", type=int, default=None, help="flight to plot (default: first completed one)")
@@ -187,8 +237,11 @@ def main() -> None:
         done = sorted((r["completion_time_s"], i) for i, r in enumerate(rows) if r["complete"])
         seed = done[len(done) // 2][1] if done else 0
     trajs = []
-    for label, stem, c in (("Fine-tuned", "waypoint_ppo", C_FT), ("From scratch", "scratch", C_SCRATCH),
-                           ("Hover zero-shot", "hover_zeroshot", C_ZERO)):
+    for label, stem, c in (
+        ("Fine-tuned", "waypoint_ppo", C_FT),
+        ("From scratch", "scratch", C_SCRATCH),
+        ("Hover zero-shot", "hover_zeroshot", C_ZERO),
+    ):
         f = args.traj_dir / f"{stem}_seed{seed}.npz"
         if f.exists():
             trajs.append((label, load_trajectory(f), c))

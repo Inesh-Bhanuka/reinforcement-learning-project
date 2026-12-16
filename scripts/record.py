@@ -53,8 +53,9 @@ def parse_seeds(items: list[str]) -> list[int]:
     return seeds
 
 
-def make_env(kind: str, episode_len: float | None, robust: bool = False, randomization=None,
-             track: str = "circle", laps: int = 2):
+def make_env(
+    kind: str, episode_len: float | None, robust: bool = False, randomization=None, track: str = "circle", laps: int = 2
+):
     kwargs = {} if episode_len is None else {"episode_len_sec": episode_len}
     if kind == "race":
         from quadrl.envs import GateRaceEnv
@@ -69,8 +70,10 @@ def make_env(kind: str, episode_len: float | None, robust: bool = False, randomi
         try:
             from quadrl.envs import RobustWaypointEnv, WaypointEnv
         except ImportError as e:
-            sys.exit(f"error: --env waypoint needs quadrl/envs/waypoint_env.py (WaypointEnv), "
-                     f"which isn't available in this checkout ({e}).")
+            sys.exit(
+                f"error: --env waypoint needs quadrl/envs/waypoint_env.py (WaypointEnv), "
+                f"which isn't available in this checkout ({e})."
+            )
         cls = RobustWaypointEnv if robust else WaypointEnv
     else:
         raise ValueError(kind)
@@ -89,7 +92,7 @@ def perturbation_config(args):
 
     from quadrl.randomization import RandomizationConfig
 
-    fix = lambda v: (v, v)  # noqa: E731
+    fix = lambda v: (v, v)
     kw = {}
     if args.mass is not None:
         kw["mass_scale"] = fix(args.mass)
@@ -108,20 +111,30 @@ def make_pid(name: str | None = None):
     try:
         from quadrl.baselines.pid import PIDController
     except ImportError as e:
-        sys.exit(f"error: --pid needs quadrl/baselines/pid.py (PIDController), "
-                 f"which isn't available in this checkout ({e}).")
+        sys.exit(
+            f"error: --pid needs quadrl/baselines/pid.py (PIDController), which isn't available in this checkout ({e})."
+        )
     return PIDController(name=name)
 
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", action="append", default=[],
-                   help="PPO .zip to roll out (repeatable). Use NAME=PATH to set the legend label.")
-    p.add_argument("--robust-model", action="append", default=[],
-                   help="PPO .zip trained in RobustHoverEnv (Phase 3), repeatable, NAME=PATH allowed")
+    p.add_argument(
+        "--model",
+        action="append",
+        default=[],
+        help="PPO .zip to roll out (repeatable). Use NAME=PATH to set the legend label.",
+    )
+    p.add_argument(
+        "--robust-model",
+        action="append",
+        default=[],
+        help="PPO .zip trained in RobustHoverEnv (Phase 3), repeatable, NAME=PATH allowed",
+    )
     p.add_argument("--pid", action="store_true", help="also roll out the PID baseline")
-    p.add_argument("--pid-robust", action="store_true",
-                   help="also roll out the PID clipped to the robust env's +/-25%% authority")
+    p.add_argument(
+        "--pid-robust", action="store_true", help="also roll out the PID clipped to the robust env's +/-25%% authority"
+    )
     p.add_argument("--env", choices=["hover", "waypoint", "race"], default="hover")
     p.add_argument("--track", default="circle", help="--env race: track name (circle, figure8)")
     p.add_argument("--laps", type=int, default=2, help="--env race: number of laps")
@@ -168,8 +181,9 @@ def main(argv: list[str] | None = None) -> None:
     try:
         for ctrl, robust in controllers:
             if robust not in envs:
-                envs[robust] = make_env(args.env, args.episode_len, robust=robust, randomization=cfg,
-                                        track=args.track, laps=args.laps)
+                envs[robust] = make_env(
+                    args.env, args.episode_len, robust=robust, randomization=cfg, track=args.track, laps=args.laps
+                )
             env = envs[robust]
             for seed in parse_seeds(args.seeds):
                 traj = run_episode(env, ctrl, seed=seed, max_steps=args.max_steps)
@@ -179,11 +193,15 @@ def main(argv: list[str] | None = None) -> None:
                 m = tracking_metrics(traj)
                 if args.env == "race":
                     mt = traj["meta"]
-                    print(f"{path}  gates={mt['gates_passed']}/{mt['gates_total']}  finished={mt['finished']}  "
-                          f"crashed={mt['crashed']}  lap_times={[round(x, 2) for x in mt['lap_times']]}")
+                    print(
+                        f"{path}  gates={mt['gates_passed']}/{mt['gates_total']}  finished={mt['finished']}  "
+                        f"crashed={mt['crashed']}  lap_times={[round(x, 2) for x in mt['lap_times']]}"
+                    )
                     continue
-                print(f"{path}  steps={len(traj['t'])}  crashed={m['crashed']}  "
-                      f"mean_err={m['mean_err_m']:.3f} m  settle={m['settle_time_s']}")
+                print(
+                    f"{path}  steps={len(traj['t'])}  crashed={m['crashed']}  "
+                    f"mean_err={m['mean_err_m']:.3f} m  settle={m['settle_time_s']}"
+                )
     finally:
         for env in envs.values():
             env.close()

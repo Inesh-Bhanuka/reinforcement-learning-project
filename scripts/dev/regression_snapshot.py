@@ -74,14 +74,28 @@ def _cases() -> dict[str, Callable[[], tuple]]:
     from quadrl.rollout import PPOController
 
     # Literal copies of the training distributions, so this script does not depend on where they live.
-    robust_dr = RandomizationConfig(mass_scale=(0.8, 1.2), wind_accel=(0.0, 1.5), gust_std_accel=0.2,
-                                    gust_tau=0.5, motor_delay_phys=(0, 4), motor_tau=(0.0, 0.05),
-                                    motor_efficiency=(0.95, 1.05), obs_noise=1.0)
-    race_dr = RandomizationConfig(mass_scale=(0.9, 1.1), wind_accel=(0.0, 0.5), gust_std_accel=0.1,
-                                  motor_delay_phys=(0, 2), motor_tau=(0.0, 0.03), motor_efficiency=(0.97, 1.03),
-                                  obs_noise=0.5)
-    phase1_dr = RandomizationConfig(mass_scale=(0.9, 1.1), wind_accel=(0.0, 1.0), gust_std_accel=0.3,
-                                    motor_delay_steps=(0, 2))
+    robust_dr = RandomizationConfig(
+        mass_scale=(0.8, 1.2),
+        wind_accel=(0.0, 1.5),
+        gust_std_accel=0.2,
+        gust_tau=0.5,
+        motor_delay_phys=(0, 4),
+        motor_tau=(0.0, 0.05),
+        motor_efficiency=(0.95, 1.05),
+        obs_noise=1.0,
+    )
+    race_dr = RandomizationConfig(
+        mass_scale=(0.9, 1.1),
+        wind_accel=(0.0, 0.5),
+        gust_std_accel=0.1,
+        motor_delay_phys=(0, 2),
+        motor_tau=(0.0, 0.03),
+        motor_efficiency=(0.97, 1.03),
+        obs_noise=0.5,
+    )
+    phase1_dr = RandomizationConfig(
+        mass_scale=(0.9, 1.1), wind_accel=(0.0, 1.0), gust_std_accel=0.3, motor_delay_steps=(0, 2)
+    )
 
     def ppo(name):
         return PPOController(MODELS / f"{name}.zip", name=name)
@@ -102,13 +116,16 @@ def _cases() -> dict[str, Callable[[], tuple]]:
         "waypoint_ppo": lambda: (WaypointEnv(), ppo("waypoint_ppo")),
         "waypoint_scratch_ppo": lambda: (WaypointEnv(), ppo("waypoint_scratch_ppo")),
         "waypoint_timed_pid": lambda: (WaypointEnv(mode="timed"), PIDController()),
-        "robust_waypoint_pid": lambda: (RobustWaypointEnv(integral_keep_on_target_change=0.5, error_history=2),
-                                        PIDController()),
+        "robust_waypoint_pid": lambda: (
+            RobustWaypointEnv(integral_keep_on_target_change=0.5, error_history=2),
+            PIDController(),
+        ),
         "race_ppo_circle": lambda: (GateRaceEnv(track="circle"), ppo("race_ppo")),
         "race_ppo_figure8": lambda: (GateRaceEnv(track="figure8"), ppo("race_ppo")),
         "race_ppo_dr_jitter": lambda: (
-            randomized(GateRaceEnv)(randomization=race_dr, track=["circle", "figure8"], gate_jitter_pos=0.15,
-                                    gate_jitter_yaw=0.25),
+            randomized(GateRaceEnv)(
+                randomization=race_dr, track=["circle", "figure8"], gate_jitter_pos=0.15, gate_jitter_yaw=0.25
+            ),
             ppo("race_ppo"),
         ),
         "race_pid_figure8": lambda: (GateRaceEnv(track="figure8"), RacePIDController(**PID_BEST, name="PID racer")),

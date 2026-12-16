@@ -36,7 +36,7 @@ import matplotlib.ticker
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from eval_race import rank_key  # noqa: E402
+from eval_race import rank_key
 
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "docs/figures"
@@ -275,7 +275,7 @@ def race_md(race: dict) -> list[str]:
             "|---|---|---|---|---|---|---|",
         ]
         for t in TRACKS:
-            for kind, label in RACE_NAMES.items():
+            for label in RACE_NAMES.values():
                 names = [n for n in ev if n.startswith(label + " s")]
                 if not names:
                     continue
@@ -353,7 +353,7 @@ def smooth_md(sm: dict) -> list[str]:
             f"{fmt(g.get('worst_cell_cm'))} | {fmt(g.get('smooth_pct'))} | {fmt(g.get('motor_crash_rate'), 0, 100)}% | "
             f"{fmt(n.get('err_cm'))} | {fmt(n.get('settle_s'))} | {fmt(n.get('smooth_pct'))} |"
         )
-    col = lambda d, k: [(d.get(s) or {}).get(k) for s in seeds]  # noqa: E731
+    col = lambda d, k: [(d.get(s) or {}).get(k) for s in seeds]
     L.append(
         f"| **mean ± std** | | {fmt_ms(col(sm['select'], 'dr_crashes'), 1)} | "
         f"{fmt_ms(col(sm['select'], 'dr_err_cm'))} | "
@@ -402,7 +402,7 @@ def hover_md(h: dict) -> list[str]:
             f"| PPO | {s} | {r['crashes']}/{r['n']} | {fmt(r['settle_s'])} | {fmt(r['err_cm'])} | "
             f"{fmt(r['tilt_deg'], 1)} | {fmt(r['smooth_pct'], 3)} |"
         )
-    col = lambda k: [h["ppo"][s][k] for s in seeds]  # noqa: E731
+    col = lambda k: [h["ppo"][s][k] for s in seeds]
     L.append(
         f"| **PPO mean ± std** | {len(seeds)} seeds | {fmt_ms(col('crashes'), 1)} | {fmt_ms(col('settle_s'))} | "
         f"{fmt_ms(col('err_cm'))} | {fmt_ms(col('tilt_deg'), 1)} | {fmt_ms(col('smooth_pct'), 3)} |"
@@ -438,7 +438,7 @@ def waypoint_md(wp: dict) -> list[str]:
                 f"{fmt(r['mean_completion_time_s'], 1)} | {r['crash_rate'] * 100:.0f}% |"
             )
         if len(labels) > 1:
-            col = lambda key, labels=labels: [wp[k][key] for k in labels]  # noqa: E731
+            col = lambda key, labels=labels: [wp[k][key] for k in labels]
             L.append(
                 f"| **{name}, mean ± std** | {len(labels)} seeds | {fmt_ms(col('reach_rate'), 1, 100, unit='%')} | "
                 f"{fmt_ms(col('completion_rate'), 0, 100, unit='%')} | {fmt_ms(col('mean_completion_time_s'), 1)} | "
@@ -575,7 +575,7 @@ def fig_hover(sm: dict | None, h: dict | None, path: Path) -> None:
         ]
     if sm and sm["grid"]:
         grid = [g for _, g in sorted(sm["grid"].items()) if g]
-        ref = lambda name, key: [sm["ref"][name][key]] if name in sm["ref"] else []  # noqa: E731
+        ref = lambda name, key: [sm["ref"][name][key]] if name in sm["ref"] else []
         for key, title, log in (
             ("mean_err_cm", "Mass × wind grid: mean error [cm]", False),
             ("smooth_pct", "Mass × wind grid: |Δcmd| [% hover RPM/step, log]", True),
@@ -598,7 +598,7 @@ def fig_hover(sm: dict | None, h: dict | None, path: Path) -> None:
     fig, axes = plt.subplots(nrows, ncols, figsize=(10, 3.9 * nrows), squeeze=False)
     rng = np.random.default_rng(2)
     for ax, (title, groups, log) in zip(axes.ravel(), panels):
-        for x, (label, color, vals) in enumerate(groups):
+        for x, (_label, color, vals) in enumerate(groups):
             vals = [v for v in vals if v is not None]
             if not vals:
                 continue

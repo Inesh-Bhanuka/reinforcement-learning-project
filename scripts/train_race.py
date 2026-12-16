@@ -41,19 +41,8 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
 from quadrl.envs import GateRaceEnv
-from quadrl.randomization import RandomizationConfig, randomized
+from quadrl.randomization import RACE_DR, randomized
 from quadrl.warmstart import warm_start_ppo
-
-#: Mild domain randomisation for the racer (and for its robustness check).
-RACE_DR = RandomizationConfig(
-    mass_scale=(0.9, 1.1),
-    wind_accel=(0.0, 0.5),
-    gust_std_accel=0.1,
-    motor_delay_phys=(0, 2),
-    motor_tau=(0.0, 0.03),
-    motor_efficiency=(0.97, 1.03),
-    obs_noise=0.5,
-)
 
 
 class RaceCurriculum(BaseCallback):
@@ -74,8 +63,9 @@ class RaceCurriculum(BaseCallback):
         lvl = round(self._ramp(self.num_timesteps, self.total, self.frac, self.start), 2)
         if lvl != self.level:
             self.level = lvl
-            self.training_env.env_method("set_track_params", gate_jitter_pos=lvl * self.jp,
-                                         gate_jitter_yaw=lvl * self.jy)
+            self.training_env.env_method(
+                "set_track_params", gate_jitter_pos=lvl * self.jp, gate_jitter_yaw=lvl * self.jy
+            )
             if self.dr is not None:
                 self.training_env.env_method("set_randomization", self.dr.scaled(lvl))
         sl = round(self._ramp(self.num_timesteps, self.total, self.smooth_frac, self.smooth_start), 2)
@@ -105,8 +95,13 @@ class RaceStats(BaseCallback):
     def _on_step(self):
         for info, done in zip(self.locals["infos"], self.locals["dones"]):
             if done:
-                self.buf.append((info.get("gates_passed", 0) / max(info.get("gates_total", 1), 1),
-                                 float(info.get("finished", False)), float(info.get("crashed", False))))
+                self.buf.append(
+                    (
+                        info.get("gates_passed", 0) / max(info.get("gates_total", 1), 1),
+                        float(info.get("finished", False)),
+                        float(info.get("crashed", False)),
+                    )
+                )
         return True
 
     def _on_rollout_end(self):
@@ -126,8 +121,7 @@ def prepare_finetune(model: PPO, reset_critic: bool, init_log_std: float | None)
     if init_log_std is not None:
         with torch.no_grad():
             policy.log_std.clamp_(min=init_log_std)
-    policy.optimizer = policy.optimizer_class(policy.parameters(), lr=model.lr_schedule(1),
-                                              **policy.optimizer_kwargs)
+    policy.optimizer = policy.optimizer_class(policy.parameters(), lr=model.lr_schedule(1), **policy.optimizer_kwargs)
 
 
 def make_env_kwargs(args) -> dict:
@@ -189,31 +183,64 @@ def main(argv=None) -> Path:
     eval_env = make_vec_env(cls, n_envs=1, seed=args.seed + 1000, env_kwargs=eval_kw)
 
     n_steps = max(args.rollout_size // args.n_envs, 8)
-    common = dict(n_steps=n_steps, batch_size=args.batch_size, n_epochs=10, learning_rate=lr, gamma=0.99,
-                  gae_lambda=0.95, clip_range=0.2, ent_coef=0.0, tensorboard_log=str(args.out), seed=args.seed,
-                  device=args.device, verbose=1)
+    common = dict(
+        n_steps=n_steps,
+        batch_size=args.batch_size,
+        n_epochs=10,
+        learning_rate=lr,
+        gamma=0.99,
+        gae_lambda=0.95,
+        clip_range=0.2,
+        ent_coef=0.0,
+        tensorboard_log=str(args.out),
+        seed=args.seed,
+        device=args.device,
+        verbose=1,
+    )
     if warm:
         model = warm_start_ppo(args.init_from, train_env, **common)
         prepare_finetune(model, args.reset_critic, args.init_log_std)
-        print(f"warm start from {args.init_from}: lr={lr} reset_critic={args.reset_critic} "
-              f"log_std={model.policy.log_std.detach().numpy().round(2)}")
+        print(
+            f"warm start from {args.init_from}: lr={lr} reset_critic={args.reset_critic} "
+            f"log_std={model.policy.log_std.detach().numpy().round(2)}"
+        )
     else:
-        model = PPO("MlpPolicy", train_env,
-                    policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-1.0), **common)
+        model = PPO(
+            "MlpPolicy",
+            train_env,
+            policy_kwargs=dict(net_arch=dict(pi=[128, 128], vf=[128, 128]), log_std_init=-1.0),
+            **common,
+        )
     smooth_frac = args.smooth_ramp_frac if args.smooth_ramp_frac is not None else (0.0 if warm else 0.25)
 
     callbacks = [
-        RaceCurriculum(args.timesteps, args.curriculum_frac, args.curriculum_start, args.jitter_pos,
-                       args.jitter_yaw, None if args.no_dr else RACE_DR, smooth_frac, args.smooth_ramp_start),
+        RaceCurriculum(
+            args.timesteps,
+            args.curriculum_frac,
+            args.curriculum_start,
+            args.jitter_pos,
+            args.jitter_yaw,
+            None if args.no_dr else RACE_DR,
+            smooth_frac,
+            args.smooth_ramp_start,
+        ),
         RaceStats(),
-        EvalCallback(eval_env, best_model_save_path=str(run_dir), log_path=str(run_dir),
-                     eval_freq=max(args.eval_freq // args.n_envs, 1), n_eval_episodes=5, deterministic=True),
+        EvalCallback(
+            eval_env,
+            best_model_save_path=str(run_dir),
+            log_path=str(run_dir),
+            eval_freq=max(args.eval_freq // args.n_envs, 1),
+            n_eval_episodes=5,
+            deterministic=True,
+        ),
     ]
     if args.checkpoint_freq > 0:
-        callbacks.append(CheckpointCallback(max(args.checkpoint_freq // args.n_envs, 1),
-                                            str(run_dir / "checkpoints"), name_prefix="model"))
-    model.learn(total_timesteps=args.timesteps, callback=callbacks, tb_log_name=run_dir.name,
-                reset_num_timesteps=True)
+        callbacks.append(
+            CheckpointCallback(
+                max(args.checkpoint_freq // args.n_envs, 1), str(run_dir / "checkpoints"), name_prefix="model"
+            )
+        )
+    model.learn(total_timesteps=args.timesteps, callback=callbacks, tb_log_name=run_dir.name, reset_num_timesteps=True)
     model.save(run_dir / "final_model")
     print(f"\nSaved models to {run_dir}")
     return run_dir

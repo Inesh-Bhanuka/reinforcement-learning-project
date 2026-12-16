@@ -4,7 +4,7 @@
     python scripts/dev/benchmark.py --steps 5000 --repeat 5
 
 Every env is stepped with a constant hover action (``a = 0``), resetting on episode
-end; ``rollout`` adds :func:`quadrl.rollout.run_episode` with a PPO policy on top.
+end (only the ``step`` calls are timed); ``rollout`` adds :func:`quadrl.rollout.run_episode` with a PPO policy on top.
 The best of ``--repeat`` runs is reported, to damp scheduler noise.
 """
 
@@ -38,12 +38,13 @@ def bench_env(make, steps: int) -> float:
     env = make()
     env.reset(seed=0)
     action = np.zeros(env.action_space.shape, dtype=np.float32)
-    t0 = time.perf_counter()
+    dt = 0.0  # step time only: resets (URDF reloads) are library cost and would dominate
     for _ in range(steps):
+        t0 = time.perf_counter()
         _, _, terminated, truncated, _ = env.step(action)
+        dt += time.perf_counter() - t0
         if terminated or truncated:
             env.reset()
-    dt = time.perf_counter() - t0
     env.close()
     return steps / dt
 

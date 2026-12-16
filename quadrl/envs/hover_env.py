@@ -15,10 +15,9 @@ Compared with the library's own HoverAviary this environment:
 from __future__ import annotations
 
 import numpy as np
-from gymnasium import spaces
-
 from gym_pybullet_drones.envs.BaseRLAviary import BaseRLAviary
 from gym_pybullet_drones.utils.enums import ActionType, DroneModel, ObservationType, Physics
+from gymnasium import spaces
 
 
 class HoverEnv(BaseRLAviary):
@@ -101,9 +100,9 @@ class HoverEnv(BaseRLAviary):
         pos, rpy, ang_vel = s[0:3], s[7:10], s[13:16]
         dist = np.linalg.norm(self.TARGET_POS - pos)
 
-        r_dist = np.exp(-2.0 * dist)                 # 1 at target, decays smoothly
+        r_dist = np.exp(-2.0 * dist)  # 1 at target, decays smoothly
         r_tilt = -0.1 * (abs(rpy[0]) + abs(rpy[1]))  # stay level
-        r_spin = -0.01 * np.linalg.norm(ang_vel)     # no wild rotations
+        r_spin = -0.01 * np.linalg.norm(ang_vel)  # no wild rotations
         r_smooth = 0.0
         if len(self.action_buffer) >= 2:
             r_smooth = -0.02 * float(np.linalg.norm(self.action_buffer[-1] - self.action_buffer[-2]))

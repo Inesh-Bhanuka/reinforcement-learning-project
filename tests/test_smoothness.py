@@ -148,7 +148,13 @@ def test_train_robust_smooth_flags():
 def test_robustness_presets_keep_old_lists_and_colours_are_distinct():
     rb = _load_script("robustness")
     assert rb.PRESETS["phase1"] == ["PPO", "PID", "PID (full authority)"]
-    assert rb.PRESETS["phase3"] == ["PPO nominal", "PPO robust", "PPO robust, no integral", "PID ±5%",
-                                    "PID ±25%", "PID full"]
+    assert rb.PRESETS["phase3"] == [
+        "PPO nominal",
+        "PPO robust",
+        "PPO robust, no integral",
+        "PID ±5%",
+        "PID ±25%",
+        "PID full",
+    ]
     cols = [rb.COLORS[c] for c in rb.PRESETS["phase3b"]]
     assert cols == ["#257de0", "#f47230", "#00b894", "#f2a600", "#6a4ce2"]

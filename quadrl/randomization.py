@@ -79,13 +79,32 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import asdict, dataclass, field, replace
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pybullet as p
-
 from gym_pybullet_drones.utils.enums import Physics
 
 from quadrl.envs import HoverEnv
+
+__all__ = [
+    "OBS_NOISE_STD",
+    "RACE_DR",
+    "ROBUST_TRAIN_CONFIG",
+    "EpisodeParams",
+    "RandomizationConfig",
+    "RandomizationMixin",
+    "RandomizedHoverEnv",
+    "randomized",
+    "sample_params",
+]
+
+# Type checkers see the mixin as a HoverEnv (for the simulator attributes it uses);
+# at runtime it is a plain mixin.
+if TYPE_CHECKING:
+    _EnvBase = HoverEnv
+else:
+    _EnvBase = object
 
 #: Salt mixed into the reset seed so randomisation draws don't correlate with start positions.
 _SEED_SALT = 0x5EED
@@ -113,8 +132,9 @@ class RandomizationConfig:
     motor_efficiency: tuple[float, float] = (1.0, 1.0)  # per-motor thrust factor, drawn per motor
     obs_noise: float = 0.0  # multiplier on OBS_NOISE_STD (0 = noise-free observations)
 
-    def scaled(self, level: float) -> "RandomizationConfig":
+    def scaled(self, level: float) -> RandomizationConfig:
         """Shrink every range towards nominal by ``level`` in [0, 1] (curriculum helper)."""
+
         def lerp(rng, nominal):
             return (nominal + level * (rng[0] - nominal), nominal + level * (rng[1] - nominal))
 
@@ -123,7 +143,10 @@ class RandomizationConfig:
             mass_scale=lerp(self.mass_scale, 1.0),
             wind_accel=lerp(self.wind_accel, 0.0),
             gust_std_accel=level * self.gust_std_accel,
-            motor_delay_phys=(int(round(level * self.motor_delay_phys[0])), int(round(level * self.motor_delay_phys[1]))),
+            motor_delay_phys=(
+                int(round(level * self.motor_delay_phys[0])),
+                int(round(level * self.motor_delay_phys[1])),
+            ),
             motor_tau=lerp(self.motor_tau, 0.0),
             motor_efficiency=lerp(self.motor_efficiency, 1.0),
             obs_noise=level * self.obs_noise,
@@ -133,6 +156,9 @@ class RandomizationConfig:
 #: Per-entry std of the observation noise at ``obs_noise=1``: position [m], roll/pitch/yaw [rad],
 #: velocity [m/s], body rates [rad/s] (the 12 kinematic entries of the observation).
 OBS_NOISE_STD = np.repeat([0.005, 0.01, 0.02, 0.05], 3)
+
+#: Gusts blow horizontally: mask applied to the 3-D noise of the gust process.
+_HORIZONTAL = np.array([1.0, 1.0, 0.0])
 
 
 #: Training distribution of the Phase 3 robust hover policy (see docs/phase3_notes.md).
@@ -145,6 +171,18 @@ ROBUST_TRAIN_CONFIG = RandomizationConfig(
     motor_tau=(0.0, 0.05),
     motor_efficiency=(0.95, 1.05),
     obs_noise=1.0,
+)
+
+#: Mild randomisation used to train and stress-test the gate racer (Phase 2, docs/racing_notes.md):
+#: mass +/-10%, wind <= 0.5 m/s^2 + gusts, motor lag <= 30 ms, delay <= 8 ms, half the sensor noise.
+RACE_DR = RandomizationConfig(
+    mass_scale=(0.9, 1.1),
+    wind_accel=(0.0, 0.5),
+    gust_std_accel=0.1,
+    motor_delay_phys=(0, 2),
+    motor_tau=(0.0, 0.03),
+    motor_efficiency=(0.97, 1.03),
+    obs_noise=0.5,
 )
 
 
@@ -180,11 +218,20 @@ def sample_params(cfg: RandomizationConfig, rng: np.random.Generator, nominal_ma
     delay_phys = int(rng.integers(cfg.motor_delay_phys[0], cfg.motor_delay_phys[1] + 1))
     tau = float(rng.uniform(*cfg.motor_tau))
     eff = rng.uniform(*cfg.motor_efficiency, size=4)
-    return EpisodeParams(mass_scale, wind, cfg.gust_std_accel * nominal_mass, delay,
-                         delay_phys, tau, eff, float(cfg.obs_noise), wind_mag / nominal_mass)
+    return EpisodeParams(
+        mass_scale,
+        wind,
+        cfg.gust_std_accel * nominal_mass,
+        delay,
+        delay_phys,
+        tau,
+        eff,
+        float(cfg.obs_noise),
+        wind_mag / nominal_mass,
+    )
 
 
-class RandomizationMixin:
+class RandomizationMixin(_EnvBase):
     """Adds mass, wind/gust, motor-dynamics and sensor-noise perturbations to a HoverEnv (sub)class.
 
     Put it *before* the env class in the bases (``randomized()`` does this). Extra
@@ -275,8 +322,12 @@ class RandomizationMixin:
             return
         pos, _ = p.getBasePositionAndOrientation(self.DRONE_IDS[nth_drone], physicsClientId=self.CLIENT)
         p.applyExternalForce(
-            self.DRONE_IDS[nth_drone], -1, forceObj=force.tolist(), posObj=pos,
-            flags=p.WORLD_FRAME, physicsClientId=self.CLIENT,
+            self.DRONE_IDS[nth_drone],
+            -1,
+            forceObj=force.tolist(),
+            posObj=pos,
+            flags=p.WORLD_FRAME,
+            physicsClientId=self.CLIENT,
         )
 
     def wind_force_now(self) -> np.ndarray:
@@ -284,7 +335,7 @@ class RandomizationMixin:
         sigma = self.dr_params.gust_std
         if sigma > 0:
             dt, tau = self.PYB_TIMESTEP, self.randomization.gust_tau
-            noise = self._dr_rng.standard_normal(3) * np.array([1.0, 1.0, 0.0])
+            noise = self._dr_rng.standard_normal(3) * _HORIZONTAL
             self._gust += -self._gust * dt / tau + sigma * np.sqrt(2 * dt / tau) * noise
         return self.dr_params.wind_force + self._gust
 
@@ -300,7 +351,7 @@ class RandomizationMixin:
     # ------------------------------------------------------------- reporting
     def trajectory_extras(self) -> dict:
         """Merged into trajectory metadata by :func:`quadrl.rollout.run_episode`."""
-        base = getattr(super(), "trajectory_extras", lambda: {})()
+        base: dict[str, Any] = getattr(super(), "trajectory_extras", dict)()
         return {**base, "randomization": self.dr_params.as_dict()}
 
 

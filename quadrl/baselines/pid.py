@@ -39,13 +39,30 @@ randomisation it relies on its integral term, like a real flight controller.
 
 from __future__ import annotations
 
-import numpy as np
-from gymnasium import spaces
+from typing import TYPE_CHECKING, Literal
 
+import numpy as np
 from gym_pybullet_drones.control.DSLPIDControl import DSLPIDControl
 from gym_pybullet_drones.utils.enums import DroneModel
+from gymnasium import spaces
 
 from quadrl.envs import HoverEnv
+
+__all__ = [
+    "RPM_SCALE",
+    "FullAuthorityHoverEnv",
+    "FullAuthorityMixin",
+    "PIDController",
+    "full_authority",
+    "rpm_to_action",
+]
+
+# Type checkers see the mixin as a HoverEnv (for the simulator attributes it uses);
+# at runtime it is a plain mixin.
+if TYPE_CHECKING:
+    _EnvBase = HoverEnv
+else:
+    _EnvBase = object
 
 #: HoverEnv's default action scale: rpm = HOVER_RPM * (1 + RPM_SCALE * a).
 RPM_SCALE = 0.05
@@ -65,7 +82,7 @@ class PIDController:
     def __init__(
         self,
         clip: bool = True,
-        max_setpoint_dist: float | None | str = "auto",
+        max_setpoint_dist: float | Literal["auto"] | None = "auto",
         drone_model: DroneModel = DroneModel.CF2X,
         name: str | None = None,
     ):
@@ -81,7 +98,9 @@ class PIDController:
         self.clip = clip
         if max_setpoint_dist == "auto":
             max_setpoint_dist = 0.1 if clip else None
-        self.max_setpoint_dist = max_setpoint_dist
+        elif isinstance(max_setpoint_dist, str):
+            raise ValueError(f"max_setpoint_dist must be a number, None or 'auto', got {max_setpoint_dist!r}")
+        self.max_setpoint_dist: float | None = max_setpoint_dist
         self.pid = DSLPIDControl(drone_model=drone_model)
         self.name = name or ("PID" if clip else "PID (full authority)")
 
@@ -119,7 +138,7 @@ class PIDController:
 
 
 # --------------------------------------------------------------------------- full-authority envs
-class FullAuthorityMixin:
+class FullAuthorityMixin(_EnvBase):
     """Lets the normalised action reach the motors' full range ``[0, MAX_RPM]``.
 
     The action keeps the env's units (multiples of ``ACTION_SCALE`` x hover RPM, 5% in
@@ -130,6 +149,7 @@ class FullAuthorityMixin:
     """
 
     FULL_AUTHORITY = True
+    action_space: spaces.Box
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

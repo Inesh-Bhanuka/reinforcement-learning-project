@@ -98,16 +98,23 @@ SPECS = {
     # Phase 3
     "PPO nominal": (HoverEnv, {}, lambda: PPOController(_MODEL_PATH, name="PPO nominal")),
     "PPO robust": (RobustHoverEnv, {}, lambda: PPOController(ROBUST_MODEL, name="PPO robust")),
-    "PPO robust, no integral": (RobustHoverEnv, {"integral_obs": False},
-                                lambda: PPOController(NOINT_MODEL, name="PPO robust, no integral")),
+    "PPO robust, no integral": (
+        RobustHoverEnv,
+        {"integral_obs": False},
+        lambda: PPOController(NOINT_MODEL, name="PPO robust, no integral"),
+    ),
     "PPO smooth": (RobustHoverEnv, {}, lambda: PPOController(SMOOTH_MODEL, name="PPO smooth")),
     "PID ±5%": (HoverEnv, {}, lambda: PIDController(clip=True, name="PID ±5%")),
     "PID ±25%": (RobustHoverEnv, {}, lambda: PIDController(clip=True, name="PID ±25%")),
     "PID full": (full_authority(RobustHoverEnv), {}, lambda: PIDController(clip=False, name="PID full")),
 }
 COLORS = {
-    "PPO nominal": "#257de0", "PPO robust": "#f47230", "PID ±5%": "#00b894",
-    "PID ±25%": "#f2a600", "PID full": "#6a4ce2", "PPO robust, no integral": "#999999",
+    "PPO nominal": "#257de0",
+    "PPO robust": "#f47230",
+    "PID ±5%": "#00b894",
+    "PID ±25%": "#f2a600",
+    "PID full": "#6a4ce2",
+    "PPO robust, no integral": "#999999",
     "PPO smooth": "#00b894",  # only in phase3b, which leaves out "PID ±5%" (same colour)
 }
 PRESETS = {
@@ -125,8 +132,13 @@ def make(controller: str, cfg: RandomizationConfig, episode_len: float):
 
 def run_cell(job) -> dict:
     controller, mass, wind, delay, seeds, episode_len, tau_ms, delay_phys = job
-    cfg = RandomizationConfig(mass_scale=(mass, mass), wind_accel=(wind, wind), motor_delay_steps=(delay, delay),
-                              motor_tau=(tau_ms / 1000, tau_ms / 1000), motor_delay_phys=(delay_phys, delay_phys))
+    cfg = RandomizationConfig(
+        mass_scale=(mass, mass),
+        wind_accel=(wind, wind),
+        motor_delay_steps=(delay, delay),
+        motor_tau=(tau_ms / 1000, tau_ms / 1000),
+        motor_delay_phys=(delay_phys, delay_phys),
+    )
     env, ctrl = make(controller, cfg, episode_len)
     ms = [tracking_metrics(run_episode(env, ctrl, seed=s)) for s in seeds]
     action_scale = env.ACTION_SCALE
@@ -134,15 +146,21 @@ def run_cell(job) -> dict:
     ok = [m["mean_err_m"] for m in ms if not m["crashed"]]
     settle = [m["settle_time_s"] for m in ms if not m["crashed"] and m["settle_time_s"] is not None]
     return {
-        "controller": controller, "mass_scale": mass, "wind_accel": wind, "motor_delay_steps": delay,
-        "motor_tau_ms": tau_ms, "motor_delay_phys": delay_phys,
-        "n": len(ms), "crash_rate": float(np.mean([m["crashed"] for m in ms])),
+        "controller": controller,
+        "mass_scale": mass,
+        "wind_accel": wind,
+        "motor_delay_steps": delay,
+        "motor_tau_ms": tau_ms,
+        "motor_delay_phys": delay_phys,
+        "n": len(ms),
+        "crash_rate": float(np.mean([m["crashed"] for m in ms])),
         "ss_err_cm": float(np.mean(ok) * 100) if ok else None,
         "ss_err_cm_std": float(np.std(ok) * 100) if ok else None,
         "settle_s": float(np.mean(settle)) if settle else None,
         # mean |delta command| per control step in % of hover RPM (episodes that did not crash)
         "smooth_pct": float(np.mean([m["action_smoothness"] for m in ms if not m["crashed"]]) * action_scale * 100)
-        if ok else None,
+        if ok
+        else None,
     }
 
 
@@ -163,18 +181,30 @@ def grid_tables(results, controllers, smooth: bool = False) -> list[str]:
     out = []
     tables = [
         ("crash_rate", "Crash rate", lambda v: "–" if np.isnan(v) else f"{100 * v:.0f}%"),
-        ("ss_err_cm", "Steady-state mean error [cm] (episodes that did not crash; – = all crashed)",
-         lambda v: "–" if np.isnan(v) else f"{v:.1f}"),
+        (
+            "ss_err_cm",
+            "Steady-state mean error [cm] (episodes that did not crash; – = all crashed)",
+            lambda v: "–" if np.isnan(v) else f"{v:.1f}",
+        ),
     ]
     if smooth:
-        tables.append(("smooth_pct", "Action smoothness: mean |Δcommand| per control step [% hover RPM]",
-                       lambda v: "–" if np.isnan(v) else f"{v:.2f}"))
+        tables.append(
+            (
+                "smooth_pct",
+                "Action smoothness: mean |Δcommand| per control step [% hover RPM]",
+                lambda v: "–" if np.isnan(v) else f"{v:.2f}",
+            )
+        )
     for key, title, f in tables:
         out += [f"### {title}", ""]
         for c in controllers:
             g = grid(results, c, key)
-            out += [f"**{c}**", "", "| mass \\ wind [m/s²] | " + " | ".join(f"{w:g}" for w in WIND_ACCELS) + " |",
-                    "|---" * (len(WIND_ACCELS) + 1) + "|"]
+            out += [
+                f"**{c}**",
+                "",
+                "| mass \\ wind [m/s²] | " + " | ".join(f"{w:g}" for w in WIND_ACCELS) + " |",
+                "|---" * (len(WIND_ACCELS) + 1) + "|",
+            ]
             out += [f"| {m:g}× | " + " | ".join(f(v) for v in g[i]) + " |" for i, m in enumerate(MASS_SCALES)]
             out.append("")
     return out
@@ -189,9 +219,12 @@ def markdown(results, delay_results, n_seeds, episode_len, controllers=None) -> 
         "",
     ]
     out += grid_tables(results, controllers)
-    out += ["### Motor delay (nominal mass, no wind)", "",
-            "| Controller | " + " | ".join(f"{d} step{'s' if d != 1 else ''} ({d * 33} ms)" for d in DELAYS) + " |",
-            "|---" * (len(DELAYS) + 1) + "|"]
+    out += [
+        "### Motor delay (nominal mass, no wind)",
+        "",
+        "| Controller | " + " | ".join(f"{d} step{'s' if d != 1 else ''} ({d * 33} ms)" for d in DELAYS) + " |",
+        "|---" * (len(DELAYS) + 1) + "|",
+    ]
     for c in controllers:
         cells = []
         for d in DELAYS:
@@ -199,9 +232,12 @@ def markdown(results, delay_results, n_seeds, episode_len, controllers=None) -> 
             err = "–" if r["ss_err_cm"] is None else f"{r['ss_err_cm']:.1f} cm"
             cells.append(f"{100 * r['crash_rate']:.0f}% crash, {err}")
         out.append(f"| {c} | " + " | ".join(cells) + " |")
-    out += ["", "Thrust headroom: the RL action space (and the clipped PID) can only command ±5% RPM, i.e. "
-            "0.90–1.10× hover thrust, so with ±10% mass there is almost no margin left and at 0.8× / 1.2× "
-            "the drone physically cannot hold altitude (it climbs out of the arena or sinks to the ground)."]
+    out += [
+        "",
+        "Thrust headroom: the RL action space (and the clipped PID) can only command ±5% RPM, i.e. "
+        "0.90–1.10× hover thrust, so with ±10% mass there is almost no margin left and at 0.8× / 1.2× "
+        "the drone physically cannot hold altitude (it climbs out of the arena or sinks to the ground).",
+    ]
     return "\n".join(out) + "\n"
 
 
@@ -216,15 +252,21 @@ def _motor_cell(r, smooth: bool = False) -> str:
 def summary_table(results, controllers) -> list[str]:
     """One row per controller over the whole mass x wind grid (nominal motors)."""
     any_star = False
-    out = ["### Summary over the mass × wind grid", "",
-           "| Controller | Crash rate | Cells with no crash | Mean error over cells [cm] | Worst cell [cm] "
-           "| Smoothness [% hover RPM / step] |", "|---|---|---|---|---|---|"]
+    out = [
+        "### Summary over the mass × wind grid",
+        "",
+        "| Controller | Crash rate | Cells with no crash | Mean error over cells [cm] | Worst cell [cm] "
+        "| Smoothness [% hover RPM / step] |",
+        "|---|---|---|---|---|---|",
+    ]
     for c in controllers:
         crash, err, sm = (grid(results, c, k) for k in ("crash_rate", "ss_err_cm", "smooth_pct"))
         star = "*" if np.nanmax(crash) > 0 else ""
         any_star = any_star or bool(star)
-        out.append(f"| {c} | {100 * np.nanmean(crash):.1f}% | {int((crash == 0).sum())} / {crash.size} "
-                   f"| {np.nanmean(err):.1f}{star} | {np.nanmax(err):.1f}{star} | {np.nanmean(sm):.2f} |")
+        out.append(
+            f"| {c} | {100 * np.nanmean(crash):.1f}% | {int((crash == 0).sum())} / {crash.size} "
+            f"| {np.nanmean(err):.1f}{star} | {np.nanmax(err):.1f}{star} | {np.nanmean(sm):.2f} |"
+        )
     out += ["", "\\* averaged over episodes that did not crash only.", ""] if any_star else [""]
     return out
 
@@ -241,10 +283,13 @@ def markdown_phase3(results, motor_results, controllers, n_seeds, episode_len, s
         "ablation, same training without the integral observation; *PID ±5%* = Phase 1 clipped PID (30 Hz); "
         "*PID ±25%* = the same PID clipped to the robust env's authority (48 Hz); *PID full* = PID with the "
         "motors' full 0–MAX_RPM range (48 Hz). Both clipped PIDs use the 0.1 m reference governor."
-        + (" *PPO smooth* = the robust setup trained from scratch with action-rate, jerk, attitude and precision "
-           "reward terms (docs/smoothness_notes.md). Smoothness = mean |Δcommand| per control step in % of hover "
-           "RPM (episodes that did not crash); note PPO nominal steps at 30 Hz, the others at 48 Hz."
-           if smooth else ""),
+        + (
+            " *PPO smooth* = the robust setup trained from scratch with action-rate, jerk, attitude and precision "
+            "reward terms (docs/smoothness_notes.md). Smoothness = mean |Δcommand| per control step in % of hover "
+            "RPM (episodes that did not crash); note PPO nominal steps at 30 Hz, the others at 48 Hz."
+            if smooth
+            else ""
+        ),
         "",
     ]
     if smooth:
@@ -252,11 +297,19 @@ def markdown_phase3(results, motor_results, controllers, n_seeds, episode_len, s
     out += grid_tables(results, controllers, smooth)
     for title, key, values, unit in [
         ("Motor lag: first-order time constant τ (nominal mass, no wind)", "motor_tau_ms", MOTOR_TAUS_MS, "ms"),
-        ("Motor delay: pure delay in physics steps of 4.2 ms (nominal mass, no wind)", "motor_delay_phys",
-         MOTOR_DELAYS_PHYS, None),
+        (
+            "Motor delay: pure delay in physics steps of 4.2 ms (nominal mass, no wind)",
+            "motor_delay_phys",
+            MOTOR_DELAYS_PHYS,
+            None,
+        ),
     ]:
-        out += [f"### {title}", "", "Each cell: crash rate / steady-state mean error"
-                + (" / smoothness." if smooth else "."), ""]
+        out += [
+            f"### {title}",
+            "",
+            "Each cell: crash rate / steady-state mean error" + (" / smoothness." if smooth else "."),
+            "",
+        ]
         heads = [f"τ = {v} ms" if unit else f"{v} ({v * 1000 / 240:.0f} ms)" for v in values]
         out += ["| Controller | " + " | ".join(heads) + " |", "|---" * (len(values) + 1) + "|"]
         other = "motor_delay_phys" if key == "motor_tau_ms" else "motor_tau_ms"
@@ -267,8 +320,10 @@ def markdown_phase3(results, motor_results, controllers, n_seeds, episode_len, s
                 cells.append("n/a" if r is None else _motor_cell(r, smooth))
             out.append(f"| {c} | " + " | ".join(cells) + " |")
         out.append("")
-    out += ["Thrust headroom: ±5% RPM is 0.90–1.10× hover thrust, so the Phase 1 controllers cannot hold "
-            "altitude beyond about ±10% mass; ±25% RPM is 0.56–1.56× hover thrust."]
+    out += [
+        "Thrust headroom: ±5% RPM is 0.90–1.10× hover thrust, so the Phase 1 controllers cannot hold "
+        "altitude beyond about ±10% mass; ±25% RPM is 0.56–1.56× hover thrust."
+    ]
     return "\n".join(out) + "\n"
 
 
@@ -301,18 +356,27 @@ def heatmap_figure(sweep, controllers, n_seeds, path, err_vmax=None, smooth: boo
     err_max = err_vmax or np.nanmax([grid(sweep, c, "ss_err_cm") for c in controllers])
     for k, c in enumerate(controllers):
         heatmap(axes[0, k], 100 * grid(sweep, c, "crash_rate"), 100, lambda v: f"{v:.0f}%", f"{c}: crash rate")
-        heatmap(axes[1, k], grid(sweep, c, "ss_err_cm"), err_max, lambda v: f"{v:.1f}",
-                f"{c}: steady-state error [cm]")
+        heatmap(axes[1, k], grid(sweep, c, "ss_err_cm"), err_max, lambda v: f"{v:.1f}", f"{c}: steady-state error [cm]")
         if smooth:
             sm_max = np.nanmax([grid(sweep, c2, "smooth_pct") for c2 in controllers])
-            heatmap(axes[2, k], grid(sweep, c, "smooth_pct"), sm_max, lambda v: f"{v:.1f}" if v >= 1 else f"{v:.2f}",
-                    f"{c}: |Δcmd| [% hover RPM/step]")
+            heatmap(
+                axes[2, k],
+                grid(sweep, c, "smooth_pct"),
+                sm_max,
+                lambda v: f"{v:.1f}" if v >= 1 else f"{v:.2f}",
+                f"{c}: |Δcmd| [% hover RPM/step]",
+            )
     for ax in axes[-1]:
         ax.set_xlabel("wind [m/s²]  (×0.027 kg = N)", color=TEXT, fontsize=9)
     for ax in axes[:, 0]:
         ax.set_ylabel("mass scale", color=TEXT, fontsize=9)
-    fig.suptitle(f"Hover under mass mismatch and constant wind ({n_seeds} seeds per cell)",
-                 x=0.01, ha="left", color=TEXT, fontsize=12)
+    fig.suptitle(
+        f"Hover under mass mismatch and constant wind ({n_seeds} seeds per cell)",
+        x=0.01,
+        ha="left",
+        color=TEXT,
+        fontsize=12,
+    )
     fig.tight_layout()
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
@@ -332,13 +396,17 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
     nrows = 3 if smooth else 2
     fig, axes = plt.subplots(nrows, 2, figsize=(11, 3.75 * nrows), sharex="col")
-    sweeps = [("motor_tau_ms", MOTOR_TAUS_MS, "motor time constant τ [ms]", "motor_delay_phys"),
-              ("motor_delay_phys", MOTOR_DELAYS_PHYS, "motor delay [ms]", "motor_tau_ms")]
+    sweeps = [
+        ("motor_tau_ms", MOTOR_TAUS_MS, "motor time constant τ [ms]", "motor_delay_phys"),
+        ("motor_delay_phys", MOTOR_DELAYS_PHYS, "motor delay [ms]", "motor_tau_ms"),
+    ]
     for col, (key, values, xlabel, other) in enumerate(sweeps):
         xs = np.array(values, dtype=float) * (1000 / 240 if key == "motor_delay_phys" else 1)
         for c in controllers:
-            rows = [next((r for r in motor_results if r["controller"] == c and r[key] == v and r[other] == 0), None)
-                    for v in values]
+            rows = [
+                next((r for r in motor_results if r["controller"] == c and r[key] == v and r[other] == 0), None)
+                for v in values
+            ]
             if any(r is None for r in rows):
                 continue
             crash = [100 * r["crash_rate"] for r in rows]
@@ -353,11 +421,21 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
                 axes[2, col].plot(xs, sm, **style)
         axes[0, col].set_ylim(-4, 104)
         if smooth:
-            never = [c for c in controllers if all(r["crash_rate"] == 0 for r in motor_results
-                                                   if r["controller"] == c and r[other] == 0)]
+            never = [
+                c
+                for c in controllers
+                if all(r["crash_rate"] == 0 for r in motor_results if r["controller"] == c and r[other] == 0)
+            ]
             if never:
-                axes[0, col].text(0.02, 0.95, "0% everywhere (lines overlap at 0):\n" + ", ".join(never),
-                                  transform=axes[0, col].transAxes, fontsize=8, color=TEXT2, va="top")
+                axes[0, col].text(
+                    0.02,
+                    0.95,
+                    "0% everywhere (lines overlap at 0):\n" + ", ".join(never),
+                    transform=axes[0, col].transAxes,
+                    fontsize=8,
+                    color=TEXT2,
+                    va="top",
+                )
         axes[0, col].set_ylabel("crash rate [%]")
         axes[1, col].set_yscale("log")
         axes[1, col].set_ylabel("steady-state error [cm, log]\n(non-crashed episodes)")
@@ -365,8 +443,12 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
         if smooth:
             axes[2, col].set_yscale("log")
             axes[2, col].set_ylabel("smoothness [% hover RPM\nper step, log]")
-        axes[0, col].set_title(("First-order motor lag" if col == 0 else "Pure motor delay")
-                               + " (nominal mass, no wind)", color=TEXT, fontsize=11, loc="left")
+        axes[0, col].set_title(
+            ("First-order motor lag" if col == 0 else "Pure motor delay") + " (nominal mass, no wind)",
+            color=TEXT,
+            fontsize=11,
+            loc="left",
+        )
         for ax in axes[:, col]:
             ax.set_xticks(xs, [f"{x:.0f}" for x in xs])
             style_axes(ax)
@@ -375,10 +457,17 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False, fontsize=9,
-               labelcolor=TEXT, bbox_to_anchor=(0.5, 0.0))
-    fig.suptitle(f"Hover under motor dynamics ({n_seeds} seeds per point)", x=0.01, ha="left",
-                 color=TEXT, fontsize=12)
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=len(labels),
+        frameon=False,
+        fontsize=9,
+        labelcolor=TEXT,
+        bbox_to_anchor=(0.5, 0.0),
+    )
+    fig.suptitle(f"Hover under motor dynamics ({n_seeds} seeds per point)", x=0.01, ha="left", color=TEXT, fontsize=12)
     fig.tight_layout(rect=(0, 0.05 if nrows == 2 else 0.035, 1, 1))
     fig.savefig(path, dpi=150, facecolor="white")
     plt.close(fig)
@@ -396,8 +485,9 @@ def main() -> None:
     ap.add_argument("--nominal-model", default=None, help=f"policy for 'PPO'/'PPO nominal' (default {_MODEL_PATH})")
     ap.add_argument("--smooth-model", default=None, help=f"policy for 'PPO smooth' (default {SMOOTH_MODEL})")
     ap.add_argument("--tag", default="", help="suffix for the output file names (e.g. _s1 for another training seed)")
-    ap.add_argument("--from-json", nargs="+", default=None,
-                    help="skip the rollouts: re-plot (and merge) earlier results JSON files")
+    ap.add_argument(
+        "--from-json", nargs="+", default=None, help="skip the rollouts: re-plot (and merge) earlier results JSON files"
+    )
     args = ap.parse_args()
     _MODEL_PATH = args.nominal_model or _MODEL_PATH
     SMOOTH_MODEL = args.smooth_model or SMOOTH_MODEL
