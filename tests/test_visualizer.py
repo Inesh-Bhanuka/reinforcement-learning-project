@@ -51,10 +51,10 @@ def test_export_viewer_json(traj_path, tmp_path):
     ev = _load_script("export_viewer")
     ev.main([str(traj_path), str(traj_path), "--out", str(tmp_path / "data"), "--title", "test",
              "--standalone", str(tmp_path / "standalone.html")])
-    manifest = json.loads((tmp_path / "data" / "index.json").read_text())
+    manifest = json.loads((tmp_path / "data" / "index.json").read_text(encoding="utf-8"))
     assert manifest["title"] == "test" and len(manifest["files"]) == 2
     assert len(set(manifest["files"])) == 2  # duplicate names get a suffix
-    item = json.loads((tmp_path / "data" / manifest["files"][0]).read_text())
+    item = json.loads((tmp_path / "data" / manifest["files"][0]).read_text(encoding="utf-8"))
     for key in ("format", "version", "label", "controller", "t", "pos", "quat", "target", "dist", "tilt",
                 "metrics", "waypoints", "gates", "crashed", "ctrl_freq"):
         assert key in item, key
@@ -64,7 +64,7 @@ def test_export_viewer_json(traj_path, tmp_path):
     assert np.asarray(item["quat"]).shape == (n, 4)
     assert item["gates"][0]["size"] == pytest.approx(0.4)
 
-    html = (tmp_path / "standalone.html").read_text()
+    html = (tmp_path / "standalone.html").read_text(encoding="utf-8")
     assert 'id="quadrl-data"' in html
     assert "./vendor/three.module.min.js" not in html  # three.js is inlined, no external imports
     data = re.search(r'<script type="application/json" id="quadrl-data">(.*?)</script>', html, re.S).group(1)
