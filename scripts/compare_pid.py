@@ -29,6 +29,7 @@ results/trajectories/hover_{ppo,pid,pid_full}_seed{N}.npz.
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import matplotlib
@@ -86,6 +87,7 @@ def main() -> None:
     ap.add_argument("--out", default="results")
     ap.add_argument("--robust-model", default=None, help="also evaluate this RobustHoverEnv PPO policy (Phase 3)")
     ap.add_argument("--smooth-model", default=None, help="with --robust-model: also evaluate the smoothness-shaped policy")
+    ap.add_argument("--json", default=None, help="also write the per-episode metrics of every controller here")
     args = ap.parse_args()
     out = Path(args.out)
     seeds = list(range(args.seeds))
@@ -123,6 +125,10 @@ def main() -> None:
         if env_cls is RobustHoverEnv:
             for m in metrics[label]:
                 m["action_smoothness"] *= 0.25 / 0.05
+
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(json.dumps(metrics, indent=1, default=float))
 
     # ------------------------------------------------------------------ table
     lines = [

@@ -392,9 +392,15 @@ def main() -> None:
     ap.add_argument("--episode-len", type=float, default=15.0)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--nominal-model", default=None, help=f"policy for 'PPO'/'PPO nominal' (default {_MODEL_PATH})")
+    ap.add_argument("--smooth-model", default=None, help=f"policy for 'PPO smooth' (default {SMOOTH_MODEL})")
+    ap.add_argument("--tag", default="", help="suffix for the output file names (e.g. _s1 for another training seed)")
     ap.add_argument("--from-json", nargs="+", default=None,
                     help="skip the rollouts: re-plot (and merge) earlier results JSON files")
     args = ap.parse_args()
+    global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (inherited by the forked workers)
+    _MODEL_PATH = args.nominal_model or _MODEL_PATH
+    SMOOTH_MODEL = args.smooth_model or SMOOTH_MODEL
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     seeds = list(range(args.seeds))
@@ -411,7 +417,7 @@ def main() -> None:
         jobs += [(c, 1.0, 0.0, 0, seeds, L, t, 0) for c in controllers for t in MOTOR_TAUS_MS if t > 0]
         jobs += [(c, 1.0, 0.0, 0, seeds, L, 0, d) for c in controllers for d in MOTOR_DELAYS_PHYS if d > 0]
 
-    stem = {"phase1": "robustness", "phase3": "robustness_phase3", "phase3b": "robustness_phase3b"}[args.preset]
+    stem = {"phase1": "robustness", "phase3": "robustness_phase3", "phase3b": "robustness_phase3b"}[args.preset] + args.tag
     smooth = args.preset == "phase3b"
     if args.from_json:
         results = [r for f in args.from_json for r in json.loads(Path(f).read_text())]
