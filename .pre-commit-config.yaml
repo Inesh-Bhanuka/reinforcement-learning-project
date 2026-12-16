@@ -1,0 +1,26 @@
+# Install once with `pre-commit install`; run on everything with `pre-commit run --all-files`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+        exclude: ^(viewer/vendor/|docs/figures/)  # generated files stay byte-identical
+      - id: trailing-whitespace
+        exclude: ^(viewer/vendor/|docs/figures/)
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        exclude: ^viewer/vendor/
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+        # Trained policies, README media and the vendored three.js bundle are committed on purpose.
+        exclude: ^(models/|docs/media/|docs/figures/|viewer/vendor/)
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format

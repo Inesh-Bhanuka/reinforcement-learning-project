@@ -1,0 +1,18 @@
+# Normalise line endings (Windows contributors: files are checked out with LF).
+* text=auto eol=lf
+
+# Binary artefacts
+*.zip binary
+*.npz binary
+*.png binary
+*.gif binary
+*.mp4 binary
+*.onnx binary
+*.pth binary
+
+# GitHub language statistics: the vendored three.js bundle is not project code,
+# and the result tables / figure data are generated.
+viewer/vendor/** linguist-vendored
+docs/figures/*.json linguist-generated
+docs/figures/*.md linguist-documentation
+tests/data/** linguist-generated
