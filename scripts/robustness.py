@@ -385,6 +385,7 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
 
 
 def main() -> None:
+    global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (inherited by the forked workers)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--preset", choices=list(PRESETS), default="phase1")
     ap.add_argument("--controllers", nargs="+", default=None, help="subset of the preset's controllers")
@@ -398,7 +399,6 @@ def main() -> None:
     ap.add_argument("--from-json", nargs="+", default=None,
                     help="skip the rollouts: re-plot (and merge) earlier results JSON files")
     args = ap.parse_args()
-    global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (inherited by the forked workers)
     _MODEL_PATH = args.nominal_model or _MODEL_PATH
     SMOOTH_MODEL = args.smooth_model or SMOOTH_MODEL
     out = Path(args.out)

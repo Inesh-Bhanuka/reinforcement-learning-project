@@ -166,6 +166,8 @@ def main(argv=None):
     ap.add_argument("--ppo", default=str(ROOT / "models/race_ppo.zip"))
     ap.add_argument("--ppo-scratch", default=None, help="also evaluate the from-scratch racer")
     ap.add_argument("--hover", default=str(ROOT / "models/hover_smooth_ppo.zip"), help="'' to skip zero-shot")
+    ap.add_argument("--models", nargs="+", default=[], metavar="LABEL=PATH",
+                    help="more PPO racers to evaluate (e.g. other training seeds)")
     ap.add_argument("--no-pid", action="store_true")
     ap.add_argument("--tracks", nargs="+", default=["circle", "figure8"])
     ap.add_argument("--laps", type=int, default=2)
@@ -213,6 +215,9 @@ def main(argv=None):
         specs.append({"kind": "ppo", "path": args.ppo, "name": "PPO racer"})
     if args.ppo_scratch:
         specs.append({"kind": "ppo", "path": args.ppo_scratch, "name": "PPO from scratch"})
+    for m in args.models:
+        label, _, path = m.partition("=")
+        specs.append({"kind": "ppo", "path": path, "name": label})
     if not args.no_pid:
         specs.append({"kind": "pid", "name": "PID racer", "params": PID_BEST})
     if args.hover:
