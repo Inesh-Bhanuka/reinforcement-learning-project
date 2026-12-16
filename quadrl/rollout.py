@@ -71,7 +71,8 @@ def run_episode(env, controller: Controller, seed: int | None = None, max_steps:
         rows["reward"].append(float(reward))
         steps += 1
         if terminated or truncated or (max_steps is not None and steps >= max_steps):
-            crashed = bool(terminated)
+            # Envs that can also terminate on success say which it was.
+            crashed = bool(info.get("crashed", terminated))
             break
     traj = {k: np.asarray(v) for k, v in rows.items()}
     traj["meta"] = {
