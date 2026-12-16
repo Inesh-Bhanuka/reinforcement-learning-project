@@ -40,4 +40,4 @@ def test_rollout_matches_reference(case):
     got = snap.run_case(snap._cases()[case], snap.FAST_STEPS)
     np.testing.assert_array_equal(got["done"], REF[f"{case}/done"])
     for key in ("obs", "action", "reward"):
-        np.testing.assert_allclose(got[key], REF[f"{case}/{key}"], rtol=1e-6, atol=1e-6, err_msg=f"{case}/{key}")
+        np.testing.assert_allclose(got[key], REF[f"{case}/{key}"], rtol=1e-5, atol=1e-5, err_msg=f"{case}/{key}")

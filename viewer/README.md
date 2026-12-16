@@ -24,9 +24,9 @@ python scripts/record.py --pid --env waypoint --episode-len 20
 ```
 
 Files go to `results/trajectories/<env>_<controller>_seed<N>.npz` (change with `--out`).
-`--model` can be repeated; `NAME=PATH` sets the label shown in legends. `--pid` needs
-`quadrl/baselines/pid.py` and `--env waypoint` needs `quadrl/envs/waypoint_env.py`;
-without them you get a clear error.
+`--model` can be repeated; `NAME=PATH` sets the label shown in legends. `--env race` flies
+`GateRaceEnv` (`--track circle|figure8`, `--laps`), and `--pid` there means the tuned PID racer.
+`python scripts/record.py --help` lists the perturbation flags (`--mass`, `--wind`, motor lag / delay).
 
 ## 2. Replay in the PyBullet window
 
@@ -51,7 +51,7 @@ Uses PyBullet's software renderer, so it works on a headless machine or in CI.
 Options: `--camera fixed|chase|orbit`, `--fps` (15), `--width` (480), `--drone-scale`
 (3, use 1 for true size), `--trail` seconds, `--max-sec`, `--no-plot` (hides the
 distance-to-target inset), `--colors` (GIF palette size; lower = smaller file).
-MP4 needs `imageio-ffmpeg` (in `requirements.txt`).
+MP4 needs `imageio-ffmpeg` (the `viz` extra, included in `requirements.txt`).
 
 `docs/media/hover_demo.gif` was made with the first command above (PPO hover policy,
 seed 0, 480x360, 15 fps).

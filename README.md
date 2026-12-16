@@ -1,66 +1,50 @@
 # RL Quadcopter Racing
 
-Training a quadcopter to hover, follow waypoints and race through gates with
-reinforcement learning (PPO), making the policy robust with domain
-randomisation, and running it on a Raspberry Pi in a hardware-in-the-loop
-setup.
+**A quadcopter that learns to hover, follow waypoints and race through gates with PPO, made robust with
+domain randomisation and benchmarked against tuned PID controllers.**
 
-Everything is simulated in [gym-pybullet-drones](https://github.com/utiasDSL/gym-pybullet-drones)
-(PyBullet physics, Crazyflie 2.x model). Policies are trained with
-[Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and exported to ONNX for
-on-device inference.
-
-> **Status:** Phases 1–3 done: hover and waypoints, a PID baseline, a visualiser, a robust and smooth policy trained with domain randomisation, and a gate racer. Next: ONNX on the Raspberry Pi.
+[![CI](https://github.com/Inesh-Bhanuka/reinforcement-learning-project/actions/workflows/ci.yml/badge.svg)](https://github.com/Inesh-Bhanuka/reinforcement-learning-project/actions/workflows/ci.yml)
+[![Python 3.12 | 3.13](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
 
 <p align="center"><img src="docs/media/race_demo.gif" width="440" alt="PPO racer and PID racer flying two laps of a figure-8 gate track"> <img src="docs/media/hover_demo.gif" width="440" alt="PPO policy taking off and holding a hover target in PyBullet"></p>
 
-## Roadmap
+Everything is simulated in [gym-pybullet-drones](https://github.com/utiasDSL/gym-pybullet-drones)
+(PyBullet physics, Crazyflie 2.x model). Policies are trained with
+[Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3); the next phase exports them to ONNX and runs
+them on a Raspberry Pi in a hardware-in-the-loop setup.
 
-| Phase | Goal | Deliverable |
-|---|---|---|
-| **1. Hover and waypoints** | PPO learns to take off, reach a target and hold it, then follow a sequence of waypoints | `HoverEnv`, `WaypointEnv`, trained policies, learning curves |
-| **2. Gate racing** | A track of gates with a reward for progress along the track and speed | `GateRaceEnv`, lap times, track visualisations |
-| **3. Domain randomisation** | Randomise mass, inertia, wind gusts and motor delay so the policy survives model mismatch | Robustness sweep: success rate vs. perturbation size |
-| **4. Sim-to-Pi (HIL)** | Export the policy to ONNX, run inference on a Raspberry Pi, sim on the PC, exchange state and actions over the network | Latency histogram (p50/p99), closed-loop performance with real inference timing |
-| **5. Write-up** | Compare against a PID baseline, record a demo video, document results | Plots, video, this README |
+> **Status:** Phases 1–3 done: hover and waypoints, a PID baseline, a visualiser, a robust and smooth policy trained with domain randomisation, and a gate racer. Next: ONNX on the Raspberry Pi.
 
-## Project structure
+## Highlights
 
-```
-reinforcement-learning-project/
-├── quadrl/                     # Python package
-│   ├── envs/
-│   │   ├── hover_env.py        # hover task (target-relative obs, shaped reward)
-│   │   ├── waypoint_env.py     # waypoint course built on HoverEnv (same obs)
-│   │   └── gate_race_env.py    # gate tracks (circle, figure8), lap timing, progress/time reward
-│   ├── baselines/pid.py        # PID baseline wrapping gym-pybullet-drones' DSLPIDControl
-│   ├── baselines/race_pid.py   # PID gate racer (speed-planned setpoints through gate centres)
-│   ├── warmstart.py            # load a policy into a wider observation (new inputs start at zero)
-│   ├── randomization.py        # mass, wind/gusts, motor lag/delay, thrust spread, sensor noise
-│   ├── envs/robust_env.py      # RobustHoverEnv / RobustWaypointEnv: ±25% authority, 48 Hz, error integral
-│   ├── rollout.py              # controller protocol, episode rollout, trajectory format, metrics
-│   └── viz.py                  # shared helpers for the visualisers
-├── scripts/
-│   ├── train_hover.py / train_waypoint.py     # PPO training (waypoint can fine-tune from hover)
-│   ├── train_robust.py         # domain-randomised training with a curriculum (--smooth)
-│   ├── train_race.py / eval_race.py           # gate racing: warm start from the smooth hover policy
-│   ├── eval_hover.py / eval_waypoint.py       # evaluation
-│   ├── compare_pid.py / robustness.py         # PPO vs PID, mass/wind sweep
-│   ├── record.py               # roll out controllers -> trajectory .npz
-│   ├── replay.py               # replay trajectories in the PyBullet GUI
-│   ├── render_video.py         # headless GIF/MP4 rendering
-│   └── export_viewer.py        # trajectories -> interactive 3D web viewer
-├── viewer/                     # three.js flight viewer (vendored, no CDN)
-├── models/                     # hover_ppo, hover_robust_ppo, hover_smooth_ppo, race_ppo, waypoint_*
-├── docs/figures, docs/media    # plots and demo GIF used in this README
-├── tests/                      # pytest suite
-└── results/                    # training runs, logs, trajectories (git-ignored)
-```
+- **Hover, PPO vs PID:** with the same actuator limits, PPO is 4–5× more accurate than a rate-limited PID, twice as
+  fast to settle and 4–28× smoother (3 training seeds: error 0.38 ± 0.09 cm, settle 1.43 ± 0.02 s).
+- **Robust to model mismatch:** domain randomisation plus an error-integral input take the crash rate over a
+  28-cell mass × wind grid from 61% to **0%** (mean error 4.1 cm); the ablation shows that **randomisation makes the
+  policy survive, the error integral is what removes the wind-driven offset.**
+- **Smooth motor commands:** physical-unit action-rate and jerk penalties cut the command change per step from 20.4%
+  to 0.32 ± 0.23% of hover RPM (3 training seeds) with 0% crashes on the grid and 1.7 ± 0.2 cm mean error.
+- **Gate racing:** the PPO racer finishes every race and is **on par with a tuned PID: 2–4% slower on average over 3
+  training seeds**, with **3–4× smoother motor commands**. Warm-starting from the hover policy is what makes it work:
+  no from-scratch seed finishes a figure-8 race.
+- **Honest open problem:** under mild perturbation no racer is reliable yet (see [Phase 2](#phase-2-gate-racing)).
 
-Planned additions: `scripts/export_onnx.py`,
-`pi/` (inference server for the Raspberry Pi) and `scripts/hil_client.py`.
+## Contents
 
-## Setup
+- [Quick start](#quick-start)
+- [Project structure](#project-structure)
+- [Phase 1: hover and waypoints](#phase-1-hover-and-waypoints)
+- [Phase 2: gate racing](#phase-2-gate-racing)
+- [Phase 3: robust hover](#phase-3-robust-hover)
+- [Reproducing the results](#reproducing-the-results)
+- [Visualise flights](#visualise-flights)
+- [Development](#development)
+- [Roadmap](#roadmap)
+- [License](#license)
+
+## Quick start
 
 Python 3.12 or newer.
 
@@ -69,9 +53,19 @@ git clone https://github.com/Inesh-Bhanuka/reinforcement-learning-project.git
 cd reinforcement-learning-project
 python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .
-pytest            # quick environment sanity checks
+pip install -r requirements.txt   # the package (editable) with all extras
+pytest -q                         # environment, baseline and regression checks (~20 s)
+```
+
+`requirements.txt` installs the project in editable mode with every extra; for a lighter install use
+`pip install -e .` (training and evaluation only) or pick extras: `pip install -e ".[viz,dev]"`
+(`viz`: GIF/MP4 rendering, `onnx`: ONNX export, `dev`: pytest, ruff, mypy, pre-commit).
+
+Then fly a committed policy against the PID baseline and open it in the 3D viewer:
+
+```bash
+python scripts/record.py --model "PPO=models/hover_ppo.zip" --pid --seeds 0
+python scripts/export_viewer.py results/trajectories --title "PPO vs PID" --standalone   # -> viewer/standalone.html
 ```
 
 `gym-pybullet-drones` isn't published on PyPI, so it's installed directly from GitHub.
@@ -80,11 +74,51 @@ On Windows, PyBullet may need the
 
 If `--subproc` training on Windows stops with `EOFError` or
 `Unhandled exception caught in c10/util/AbortHandler.h`, the workers have most likely run out
-of memory. `train_hover.py` limits OpenBLAS to one thread on Windows to keep each worker small
+of memory. The training scripts limit OpenBLAS to one thread on Windows to keep each worker small
 (about 0.3 GB instead of 1.2 GB on a 16-thread CPU); if it still happens, close other programs
 or lower `--n-envs`.
 
-## Phase 1: hover
+## Project structure
+
+```
+reinforcement-learning-project/
+├── quadrl/                        # Python package
+│   ├── envs/
+│   │   ├── hover_env.py           # hover task (target-relative obs, shaped reward)
+│   │   ├── waypoint_env.py        # waypoint course built on HoverEnv (same obs)
+│   │   ├── robust_env.py          # RobustHoverEnv / RobustWaypointEnv: ±25% authority, 48 Hz, error integral
+│   │   └── gate_race_env.py       # gate tracks (circle, figure8), lap timing, progress/time reward
+│   ├── baselines/
+│   │   ├── pid.py                 # PID baseline wrapping gym-pybullet-drones' DSLPIDControl
+│   │   └── race_pid.py            # PID gate racer (speed-planned setpoints through gate centres)
+│   ├── randomization.py           # mass, wind/gusts, motor lag/delay, thrust spread, sensor noise
+│   ├── rollout.py                 # controller protocol, episode rollout, trajectory format, metrics
+│   ├── warmstart.py               # load a policy into a wider observation (new inputs start at zero)
+│   ├── viz.py                     # shared helpers for the visualisers
+│   ├── plotting.py                # shared figure style
+│   └── _platform.py               # Windows OpenBLAS thread limit (runs before NumPy loads)
+├── scripts/
+│   ├── train_hover.py / train_waypoint.py      # PPO training (waypoint can fine-tune from hover)
+│   ├── train_robust.py            # domain-randomised training with a curriculum (--smooth)
+│   ├── train_race.py              # gate racing: warm start from the smooth hover policy
+│   ├── eval_hover.py / eval_waypoint.py / eval_robust.py / eval_race.py   # evaluation, checkpoint selection
+│   ├── compare_pid.py / robustness.py          # PPO vs PID, mass/wind and motor-dynamics sweeps
+│   ├── plot_*.py / aggregate_seeds.py          # figures and multi-seed tables in docs/figures
+│   ├── record.py                  # roll out controllers -> trajectory .npz
+│   ├── replay.py                  # replay trajectories in the PyBullet GUI
+│   ├── render_video.py            # headless GIF/MP4 rendering
+│   ├── export_viewer.py           # trajectories -> interactive 3D web viewer
+│   └── dev/                       # regression snapshot and throughput benchmark
+├── viewer/                        # three.js flight viewer (vendored, no CDN)
+├── models/                        # trained policies: hover_ppo, hover_robust_ppo, hover_smooth_ppo, waypoint_*, race_*
+├── docs/                          # design notes, figures/ (plots, result tables), media/ (demo GIFs)
+├── tests/                         # pytest suite (+ data/ reference rollouts)
+├── results/                       # training runs, logs, trajectories (git-ignored)
+├── pyproject.toml                 # package metadata, dependencies, ruff / mypy / pytest config
+└── requirements.txt               # -e .[viz,onnx,dev]
+```
+
+## Phase 1: hover and waypoints
 
 ### The environment
 
@@ -98,23 +132,6 @@ or lower `--n-envs`.
   tilt, spin rate and jerky actions, and −10 for a crash.
 - **Episode:** 8 s at 30 Hz control (240 Hz physics). Random start position each episode.
   Ends early on leaving the arena, flipping past 60°, or hitting the ground.
-
-### Train
-
-```bash
-python scripts/train_hover.py --timesteps 1000000 --n-envs 8 --subproc
-tensorboard --logdir results
-```
-
-The best checkpoint by evaluation return is saved as `results/<run>/best_model.zip`.
-
-### Evaluate
-
-```bash
-python scripts/eval_hover.py results/<run>/best_model.zip --gui
-```
-
-## Results
 
 ### Hover (PPO, 1M steps)
 
@@ -146,7 +163,7 @@ PPO was trained only on nominal dynamics. Within the actuator band (mass 0.95–
 gracefully, but with no integral action its hover error grows roughly linearly with wind
 (8 / 16 / 24 cm at 0.5 / 1.0 / 1.5 m/s²), where the PID's integrator holds it to a few cm. Beyond ±10% mass
 the ±5% RPM action space physically can't hold altitude for either clipped controller. This is
-the motivation for Phase 3 (domain randomisation, and possibly an error-history input).
+the motivation for [Phase 3](#phase-3-robust-hover) (domain randomisation, and possibly an error-history input).
 Tables: [docs/figures/robustness.md](docs/figures/robustness.md).
 
 ### Waypoints
@@ -165,6 +182,45 @@ start: it completes courses from the first evaluation, while the from-scratch ru
 complete any. The from-scratch policy ends up more reliable but slower. A 3-seed re-run (with a reconstructed fine-tune recipe)
 shows the same direction with a larger gap: from scratch reaches 97.5 ± 3.0% of waypoints vs 71.6 ± 20.2% for
 the fine-tune, which finishes faster (7.7 vs 10.0 s). See [docs/figures/seeds_summary.md](docs/figures/seeds_summary.md).
+
+## Phase 2: gate racing
+
+`GateRaceEnv` builds on the robust stack of [Phase 3](#phase-3-robust-hover) (it was built after it). Gates are
+0.6 m square openings on two tracks (a 6-gate circle and a 6-gate figure-8, 2 laps). A gate counts only when the
+drone crosses its plane inside the opening, in the right direction; touching the frame is a crash. The reward is
+progress towards the next gate, a one-off bonus per gate and a time cost every step. It is built so that
+**finishing faster always scores higher** and crashing early never pays. The racer is warm-started from the smooth
+hover policy: the 5 new racing inputs (next gate's heading, gate after next) start with zero weights.
+
+![Race tracks](docs/figures/race_track.png)
+
+| Track | Controller | Finished | 2-lap time | Command change per step |
+|---|---|---|---|---|
+| circle | **PPO racer** (3 seeds) | 100 / 100 / 100% | 9.92 ± 0.50 s | **2.0 ± 0.5%** |
+| circle | PID racer | 100% | **9.57 s** | 7.0% |
+| circle | PPO from scratch (3 seeds) | 80 / 0 / 0% | 22.5 s (1 seed) | – |
+| figure8 | **PPO racer** (3 seeds) | 100 / 100 / 100% | 12.30 ± 0.24 s | **1.7 ± 0.4%** |
+| figure8 | PID racer | 100% | **12.02 s** | 6.8% |
+| figure8 | PPO from scratch (3 seeds) | 0 / 0 / 0% | – | – |
+
+20 races per track per seed, nominal dynamics, top speeds about 2.5–2.9 m/s. Each seed's checkpoint is chosen by the same
+selection run (15 races per track); from-scratch runs were stopped at 1.25M steps.
+
+![Race times over seeds](docs/figures/race_times_seeds.png)
+
+![Race learning curve over seeds](docs/figures/race_learning_curve_seeds.png)
+
+- The PPO racer finishes every race and is **on par with a tuned PID: 2–4% slower on average over 3 training seeds**, with a
+  seed-to-seed spread as large as the gap (one seed beats the PID on the circle), and **3–4× smoother motor commands**.
+- **Warm-starting from the hover policy is what makes it work.** Every fine-tuned seed finishes 100% of races on both tracks.
+  With the same budget, no from-scratch seed finishes a figure-8 race and only one finishes circle races (2.3× slower). The hover policy alone, with no racing training, crashes after about 3 gates.
+- **Open problem:** under mild perturbation (mass ±10%, wind ≤ 0.5 m/s², motor lag), no controller is reliable: over
+  3 training seeds the PPO racer finishes 47 ± 25% of circle and 23 ± 32% of figure-8 races (PID 40% and 10%). The learning curve shows the same
+  thing: performance dropped once training reached the full randomisation. Robust racing at speed is the next thing to fix.
+
+Details and caveats: [docs/racing_notes.md](docs/racing_notes.md); tables:
+[docs/figures/race_results.md](docs/figures/race_results.md) (nominal),
+[docs/figures/race_results_dr.md](docs/figures/race_results_dr.md) (perturbed).
 
 ## Phase 3: robust hover
 
@@ -197,7 +253,8 @@ control steps) was too coarse to tell controllers apart. `RobustHoverEnv` fixes 
 
 At nominal mass, the robust policy's error barely moves with wind (2.7 → 3.7 cm from 0 to 1.5 m/s²), while
 the nominal policy's grows from 0.3 to 23.9 cm. The ablation shows the split: **randomisation makes the policy
-survive, the error integral is what removes the wind-driven offset.**
+survive, the error integral is what removes the wind-driven offset.** Tables:
+[docs/figures/robustness_phase3.md](docs/figures/robustness_phase3.md).
 
 ### Motor lag and delay
 
@@ -214,9 +271,6 @@ commands are much rougher. With a realistic 20–30 ms motor lag, the conditions
 Before running it on real hardware it needs a stronger smoothness penalty or an action filter.
 The robust policy and its no-integral ablation were trained with one seed; the smooth policy below has 3.
 Design notes, full tables and caveats: [docs/phase3_notes.md](docs/phase3_notes.md).
-
-Train it yourself: `python scripts/train_robust.py --subproc` (add `--no-integral` for the ablation);
-sweep: `python scripts/robustness.py --preset phase3`.
 
 ### Smoother robust policy
 
@@ -237,45 +291,34 @@ from scratch fixed it without giving up robustness (3 training seeds, mean ± st
 Fine-tuning the chattering policy with the same penalties recovered precision but stayed 7–90× rougher than
 training from scratch: once a policy has learned to chatter, it rarely unlearns it. The smooth policy also has 0% crashes
 from 0–50 ms motor lag and 0–33 ms delay. Details: [docs/smoothness_notes.md](docs/smoothness_notes.md),
-sweep figures `docs/figures/robustness_phase3b*.png`.
+sweep figures [docs/figures/robustness_phase3b.png](docs/figures/robustness_phase3b.png) and
+[docs/figures/robustness_phase3b_motor.png](docs/figures/robustness_phase3b_motor.png), tables
+[docs/figures/robustness_phase3b.md](docs/figures/robustness_phase3b.md).
 
-## Phase 2: gate racing
+## Reproducing the results
 
-`GateRaceEnv` builds on the robust stack. Gates are 0.6 m square openings on two tracks (a 6-gate circle and a 6-gate
-figure-8, 2 laps). A gate counts only when the drone crosses its plane inside the opening, in the right
-direction; touching the frame is a crash. The reward is progress towards the next gate, a one-off bonus per gate
-and a time cost every step. It is built so that **finishing faster always scores higher** and crashing early
-never pays. The racer is warm-started from the smooth hover policy: the 5 new racing inputs (next gate's heading,
-gate after next) start with zero weights.
+All commands run from the repository root; add `--subproc` to train with one process per environment.
+Training writes to `results/<run>_<timestamp>/` (`best_model.zip`, `final_model.zip`, TensorBoard logs:
+`tensorboard --logdir results`). The committed policies in `models/` are what the tables above were measured on.
 
-![Race tracks](docs/figures/race_track.png)
+| Result | Command |
+|---|---|
+| Hover policy (1M steps) | `python scripts/train_hover.py --timesteps 1000000 --n-envs 8 --subproc` |
+| Evaluate a hover policy | `python scripts/eval_hover.py results/<run>/best_model.zip --gui` |
+| Waypoints, fine-tuned / from scratch | `python scripts/train_waypoint.py --init-from models/hover_ppo.zip` / `python scripts/train_waypoint.py` |
+| Waypoint table | `python scripts/eval_waypoint.py` |
+| PPO vs PID (Phase 1) | `python scripts/compare_pid.py --seeds 20` |
+| Mass × wind sweep (Phase 1) | `python scripts/robustness.py --seeds 10 --workers 2` |
+| Robust hover policy (+ ablation) | `python scripts/train_robust.py --subproc` (`--no-integral`) |
+| Smooth robust policy | `python scripts/train_robust.py --smooth --name hover_smooth_scratch_ppo --subproc` |
+| Robust checkpoint selection | `python scripts/eval_robust.py results/<run>/checkpoints/*.zip --workers 4` |
+| Phase 3 sweeps | `python scripts/robustness.py --preset phase3` (`--preset phase3b` with the smooth policy) |
+| Gate racer | `python scripts/train_race.py --init-from models/hover_smooth_ppo.zip --subproc` |
+| Race tables (nominal / perturbed) | `python scripts/eval_race.py` / `python scripts/eval_race.py --dr` |
+| Multi-seed tables and figures | `python scripts/aggregate_seeds.py --from-data docs/figures/seeds_data.json` |
 
-| Track | Controller | Finished | 2-lap time | Command change per step |
-|---|---|---|---|---|
-| circle | **PPO racer** (3 seeds) | 100 / 100 / 100% | 9.92 ± 0.50 s | **2.0 ± 0.5%** |
-| circle | PID racer | 100% | **9.57 s** | 7.0% |
-| circle | PPO from scratch (3 seeds) | 80 / 0 / 0% | 22.5 s (1 seed) | – |
-| figure8 | **PPO racer** (3 seeds) | 100 / 100 / 100% | 12.30 ± 0.24 s | **1.7 ± 0.4%** |
-| figure8 | PID racer | 100% | **12.02 s** | 6.8% |
-| figure8 | PPO from scratch (3 seeds) | 0 / 0 / 0% | – | – |
-
-20 races per track per seed, nominal dynamics, top speeds about 2.5–2.9 m/s. Each seed's checkpoint is chosen by the same
-selection run (15 races per track); from-scratch runs were stopped at 1.25M steps.
-
-![Race times over seeds](docs/figures/race_times_seeds.png)
-
-![Race learning curve over seeds](docs/figures/race_learning_curve_seeds.png)
-
-- The PPO racer finishes every race and is **on par with a tuned PID: 2–4% slower on average over 3 training seeds**, with a
-  seed-to-seed spread as large as the gap (one seed beats the PID on the circle), and **3–4× smoother motor commands**.
-- **Warm-starting from the hover policy is what makes it work.** Every fine-tuned seed finishes 100% of races on both tracks.
-  With the same budget, no from-scratch seed finishes a figure-8 race and only one finishes circle races (2.3× slower). The hover policy alone, with no racing training, crashes after about 3 gates.
-- **Open problem:** under mild perturbation (mass ±10%, wind ≤ 0.5 m/s², motor lag), no controller is reliable: over
-  3 training seeds the PPO racer finishes 47 ± 25% of circle and 23 ± 32% of figure-8 races (PID 40% and 10%). The learning curve shows the same
-  thing: performance dropped once training reached the full randomisation. Robust racing at speed is the next thing to fix.
-
-Train: `python scripts/train_race.py --init-from models/hover_smooth_ppo.zip --subproc`; evaluate: `python scripts/eval_race.py`.
-Details and caveats: [docs/racing_notes.md](docs/racing_notes.md).
+Each script's `--help` lists its options and the outputs it writes; the exact recipes behind each figure are in the
+notes linked from [docs/README.md](docs/README.md).
 
 ## Visualise flights
 
@@ -302,6 +345,38 @@ python scripts/render_video.py results/trajectories/hover_ppo_seed0.npz --gif ou
 
 See [viewer/README.md](viewer/README.md) for details.
 
+## Development
+
+```bash
+pip install -e ".[viz,dev]"
+pre-commit install                    # ruff + ruff-format and file hygiene on every commit
+ruff check . && ruff format --check . # lint, formatting
+mypy                                  # type-check the quadrl package
+pytest -q                             # unit tests + fast behavioural regression check
+python scripts/dev/regression_snapshot.py --check <snapshot.json>   # full regression check
+python scripts/dev/benchmark.py       # environment steps per second
+```
+
+`tests/test_regression.py` rolls out every committed policy and the PID baselines (nominal and with fixed-seed
+domain randomisation) for a few steps and compares observations, actions and rewards with stored reference
+rollouts, so a refactor that changes behaviour fails the tests. Save a full snapshot with
+`scripts/dev/regression_snapshot.py --out <snapshot.json>` before a change and `--check` it afterwards for a
+bit-exact comparison of complete episodes and every model's predictions. CI runs ruff, mypy and pytest on Python
+3.12 and 3.13.
+
+## Roadmap
+
+| Phase | Goal | Deliverable | Status |
+|---|---|---|---|
+| **1. Hover and waypoints** | PPO learns to take off, reach a target and hold it, then follow a sequence of waypoints | `HoverEnv`, `WaypointEnv`, trained policies, learning curves | Done |
+| **2. Gate racing** | A track of gates with a reward for progress along the track and speed | `GateRaceEnv`, lap times, track visualisations | Done (robust racing under perturbation is open) |
+| **3. Domain randomisation** | Randomise mass, inertia, wind gusts and motor delay so the policy survives model mismatch | Robustness sweep: success rate vs. perturbation size | Done |
+| **4. Sim-to-Pi (HIL)** | Export the policy to ONNX, run inference on a Raspberry Pi, sim on the PC, exchange state and actions over the network | Latency histogram (p50/p99), closed-loop performance with real inference timing | Next |
+| **5. Write-up** | Compare against a PID baseline, record a demo video, document results | Plots, video, this README | In progress |
+
+Planned for Phase 4: `scripts/export_onnx.py`, `pi/` (inference server for the Raspberry Pi) and
+`scripts/hil_client.py`.
+
 ## License
 
-MIT
+[MIT](LICENSE) © Inesh Bhanuka
