@@ -12,6 +12,11 @@ numpy>=2.5
 matplotlib>=3.11
 pyyaml
 
+# Visualisation (GIF/MP4 rendering)
+pillow
+imageio
+imageio-ffmpeg
+
 # Later phases (ONNX export and Raspberry Pi inference)
 onnx
 onnxruntime
