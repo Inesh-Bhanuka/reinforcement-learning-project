@@ -64,7 +64,7 @@ def test_index_advances_when_drone_is_at_waypoint():
     for _ in range(env._hold_steps):
         env._update_waypoint()
     assert env.waypoints_reached == len(env.waypoints)
-    assert env.course_complete and env._computeTruncated()
+    assert env.course_complete and env._computeTerminated()
     env.close()
 
 
@@ -115,6 +115,7 @@ def test_step_info_and_trajectory_extras():
     np.testing.assert_allclose(traj["target"][0], wps[0])
     _, r, _, _, info = env.step(np.zeros((1, 4), dtype=np.float32))
     assert np.isfinite(r) and "waypoint_idx" in info
+    assert info["is_success"] is False and info["crashed"] is False
     env.close()
 
 

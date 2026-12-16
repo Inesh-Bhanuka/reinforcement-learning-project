@@ -15,13 +15,19 @@ Two ways to advance the active waypoint:
 * ``mode="timed"``: the target moves to the next waypoint every ``timed_period_sec``
   regardless of where the drone is; the course is complete after the last period.
 
-Course completion is reported as *truncation*, not termination, so ``terminated``
-keeps meaning "crashed" (as :func:`quadrl.rollout.run_episode` assumes) and PPO
-bootstraps the value instead of treating the finish as a dead end.
+Completing the course *terminates* the episode (``info["course_complete"]`` and
+``info["crashed"]`` tell the two terminal cases apart).
 
 Reward = HoverEnv's shaped reward (distance, tilt, spin, smoothness, crash)
        + ``progress_coef`` * (decrease in distance to the active waypoint)
-       + ``reach_bonus`` each time a waypoint is reached.
+       + ``reach_bonus`` each time a waypoint is reached
+       + on completion (reach mode), ``finish_bonus_per_step`` for every control
+         step left before the time limit.
+
+The finish bonus pays out the per-step reward the drone would have earned by
+hovering perfectly for the rest of the episode. Without it, a dense positive
+per-step reward makes *slow* flights score higher (an early finish just ends the
+income), and a first training run duly learned to dawdle.
 """
 
 from __future__ import annotations
@@ -49,6 +55,7 @@ class WaypointEnv(HoverEnv):
         final_hold_sec: float = 1.0,
         timed_period_sec: float = 4.0,
         reach_bonus: float = 10.0,
+        finish_bonus_per_step: float = 1.0,
         progress_coef: float = 5.0,
         episode_len_sec: float = 20.0,
         start_box=((-0.5, 0.5), (-0.5, 0.5), (0.05, 0.5)),
@@ -73,6 +80,7 @@ class WaypointEnv(HoverEnv):
         self.FINAL_HOLD_SEC = float(final_hold_sec)
         self.TIMED_PERIOD_SEC = float(timed_period_sec)
         self.REACH_BONUS = float(reach_bonus)
+        self.FINISH_BONUS_PER_STEP = float(finish_bonus_per_step)
         self.PROGRESS_COEF = float(progress_coef)
         # Placeholder course so the parent constructor (which computes nothing
         # target-dependent beyond TARGET_POS) has something to point at.
@@ -163,6 +171,8 @@ class WaypointEnv(HoverEnv):
                     self._step_bonus = self.REACH_BONUS
                 if self._dwell >= self._hold_steps:
                     self.course_complete = True
+                    remaining = max(0, int(self.EPISODE_LEN_SEC * self.CTRL_FREQ) - self._ctrl_steps)
+                    self._step_bonus += self.FINISH_BONUS_PER_STEP * remaining
         else:  # timed
             t = self._ctrl_steps / self.CTRL_FREQ
             idx = min(int(t // self.TIMED_PERIOD_SEC), last)
@@ -186,8 +196,8 @@ class WaypointEnv(HoverEnv):
         r = super()._computeReward()
         return float(r + self.PROGRESS_COEF * self._step_progress + self._step_bonus)
 
-    def _computeTruncated(self) -> bool:
-        return bool(super()._computeTruncated() or self.course_complete)
+    def _computeTerminated(self) -> bool:
+        return bool(super()._computeTerminated() or self.course_complete)
 
     def _computeInfo(self) -> dict:
         info = super()._computeInfo()
@@ -196,6 +206,8 @@ class WaypointEnv(HoverEnv):
             waypoints_reached=int(self.waypoints_reached),
             num_waypoints=int(len(self.waypoints)),
             course_complete=bool(self.course_complete),
+            crashed=bool(self._crashed(self._getDroneStateVector(0))),
+            is_success=bool(self.course_complete),  # picked up by SB3's EvalCallback
         )
         return info
 
