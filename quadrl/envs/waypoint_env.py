@@ -112,6 +112,7 @@ class WaypointEnv(HoverEnv):
         self.wp_idx = 0
         self.waypoints_reached = 0
         self.course_complete = False
+        self._final_reached = False
         self._dwell = 0
         self._ctrl_steps = 0
         self._prev_dist = None
@@ -154,7 +155,10 @@ class WaypointEnv(HoverEnv):
                 self._step_bonus = self.REACH_BONUS
                 self._dwell = 0
             elif self.wp_idx == last and not self.course_complete:
-                if self._dwell == self._dwell_steps:  # reached the final waypoint
+                # Bonus once: re-entering the radius must not pay again (the policy
+                # would learn to bounce in and out of the last waypoint to farm it).
+                if self._dwell >= self._dwell_steps and not self._final_reached:
+                    self._final_reached = True
                     self.waypoints_reached += 1
                     self._step_bonus = self.REACH_BONUS
                 if self._dwell >= self._hold_steps:

@@ -68,6 +68,25 @@ def test_index_advances_when_drone_is_at_waypoint():
     env.close()
 
 
+def test_final_waypoint_bonus_paid_once():
+    env = WaypointEnv(num_waypoints=2)
+    env.reset(seed=0)
+    env.wp_idx = 1
+    env.TARGET_POS = env.waypoints[1].copy()
+    bonuses = []
+    for _ in range(3):  # enter, leave, re-enter the final radius
+        _teleport(env, env.waypoints[1])
+        for _ in range(env._dwell_steps):
+            env._update_waypoint()
+            bonuses.append(env._step_bonus)
+        _teleport(env, env.waypoints[1] + np.array([0.0, 0.0, 0.5]))
+        env._update_waypoint()
+        bonuses.append(env._step_bonus)
+    assert sum(b > 0 for b in bonuses) == 1
+    assert env.waypoints_reached == 1 and not env.course_complete
+    env.close()
+
+
 def test_away_from_waypoint_does_not_advance():
     env = WaypointEnv()
     env.reset(seed=0)
