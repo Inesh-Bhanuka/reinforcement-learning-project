@@ -89,6 +89,13 @@ ROBUST_MODEL = "models/hover_robust_ppo.zip"
 NOINT_MODEL = "models/hover_robust_noint_ppo.zip"
 SMOOTH_MODEL = "models/hover_smooth_ppo.zip"
 
+
+def _set_model_paths(nominal: str, smooth: str) -> None:
+    """Pool initializer: Windows starts workers with spawn, so they do not inherit main()'s globals."""
+    global _MODEL_PATH, SMOOTH_MODEL
+    _MODEL_PATH, SMOOTH_MODEL = nominal, smooth
+
+
 # name -> (env class, env kwargs, controller factory)
 SPECS = {
     # Phase 1 names (kept so --preset phase1 reproduces robustness.md exactly)
@@ -464,7 +471,7 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
 
 
 def main(argv: list[str] | None = None) -> None:
-    global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (inherited by the forked workers)
+    global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (passed to the workers below)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument(
         "--preset",
@@ -511,7 +518,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         # Longest jobs (PPO inference) first so the pool stays busy.
         jobs.sort(key=lambda j: not j[0].startswith("PPO"))
-        with Pool(args.workers) as pool:
+        with Pool(args.workers, initializer=_set_model_paths, initargs=(_MODEL_PATH, SMOOTH_MODEL)) as pool:
             results = pool.map(run_cell, jobs, chunksize=1)
         (out / f"{stem}.json").write_text(json.dumps(results, indent=1))
     controllers = [c for c in controllers if any(r["controller"] == c for r in results)]
