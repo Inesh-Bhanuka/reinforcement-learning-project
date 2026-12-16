@@ -76,7 +76,9 @@ class HoverEnv(BaseRLAviary):
     def _preprocessAction(self, action):
         """Normalised action -> RPM: ``HOVER_RPM * (1 + ACTION_SCALE * a)``, clipped to the motors' range."""
         self.action_buffer.append(action)
-        rpm = self.HOVER_RPM * (1.0 + self.ACTION_SCALE * np.asarray(action, dtype=float))
+        # Same expression (and float32 rounding of the bracket) as the library's ActionType.RPM
+        # mapping, so ACTION_SCALE = 0.05 reproduces Phase 1 results bit for bit.
+        rpm = self.HOVER_RPM * (1 + self.ACTION_SCALE * np.asarray(action))
         return np.clip(rpm, 0.0, self.MAX_RPM).reshape(self.NUM_DRONES, 4)
 
     # ------------------------------------------------------------ observation
