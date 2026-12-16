@@ -7,8 +7,9 @@ policy. Each step it
 1. reads the drone's full state and the env's *current* ``TARGET_POS`` (so it
    also tracks a moving target, e.g. in a waypoint env),
 2. asks ``DSLPIDControl`` for the four motor RPMs, and
-3. converts them to the env's normalised action ``a = (rpm / HOVER_RPM - 1) / 0.05``
-   (the inverse of HoverEnv's ``rpm = HOVER_RPM * (1 + 0.05 a)``).
+3. converts them to the env's normalised action ``a = (rpm / HOVER_RPM - 1) / s``
+   (the inverse of HoverEnv's ``rpm = HOVER_RPM * (1 + s a)``, with ``s = env.ACTION_SCALE``,
+   0.05 by default).
 
 Control authority
 -----------------
@@ -46,13 +47,16 @@ from gym_pybullet_drones.utils.enums import DroneModel
 
 from quadrl.envs import HoverEnv
 
-#: HoverEnv's action scale: rpm = HOVER_RPM * (1 + RPM_SCALE * a).
+#: HoverEnv's default action scale: rpm = HOVER_RPM * (1 + RPM_SCALE * a).
 RPM_SCALE = 0.05
 
 
-def rpm_to_action(rpm: np.ndarray, hover_rpm: float) -> np.ndarray:
-    """Map motor RPMs to HoverEnv's normalised action (inverse of its RPM mapping)."""
-    return (np.asarray(rpm, dtype=float) / hover_rpm - 1.0) / RPM_SCALE
+def rpm_to_action(rpm: np.ndarray, hover_rpm: float, scale: float = RPM_SCALE) -> np.ndarray:
+    """Map motor RPMs to HoverEnv's normalised action (inverse of its RPM mapping).
+
+    ``scale`` is the env's ``ACTION_SCALE`` (0.05 for HoverEnv, wider for RobustHoverEnv).
+    """
+    return (np.asarray(rpm, dtype=float) / hover_rpm - 1.0) / scale
 
 
 class PIDController:
@@ -67,7 +71,8 @@ class PIDController:
     ):
         """
         Args:
-            clip: clip to HoverEnv's +/-5% RPM band (same authority as the RL agent).
+            clip: clip to the env's action band, i.e. the same authority as the RL agent
+                (+/-5% RPM in HoverEnv, +/-``ACTION_SCALE`` in envs built with a wider one).
             max_setpoint_dist: reference-governor radius [m]; ``None`` disables it.
                 ``"auto"`` (default) means 0.1 m when ``clip`` is set and ``None`` otherwise.
             drone_model: CF2X or CF2P (what DSLPIDControl supports).
@@ -107,7 +112,7 @@ class PIDController:
             cur_ang_vel=s[13:16],
             target_pos=self._setpoint(s[0:3], np.asarray(env.TARGET_POS, dtype=float)),
         )
-        action = rpm_to_action(rpm, env.HOVER_RPM)
+        action = rpm_to_action(rpm, env.HOVER_RPM, getattr(env, "ACTION_SCALE", RPM_SCALE))
         if self.clip:
             action = np.clip(action, -1.0, 1.0)
         return action.reshape(1, 4).astype(np.float32)
@@ -117,24 +122,22 @@ class PIDController:
 class FullAuthorityMixin:
     """Lets the normalised action reach the motors' full range ``[0, MAX_RPM]``.
 
-    The action keeps HoverEnv's units (multiples of 5% hover RPM) so actions stay
-    comparable across controllers; only the bounds widen, from ``[-1, 1]`` to
-    ``[-20, (MAX_RPM / HOVER_RPM - 1) / 0.05]`` (about ``[-20, 10]`` for a CF2X).
+    The action keeps the env's units (multiples of ``ACTION_SCALE`` x hover RPM, 5% in
+    HoverEnv) so actions stay comparable across controllers; only the bounds widen,
+    from ``[-1, 1]`` to ``[-1/s, (MAX_RPM / HOVER_RPM - 1) / s]`` (about ``[-20, 10]``
+    for a CF2X with s = 0.05). The env's own ``_preprocessAction`` already clips
+    RPMs to ``[0, MAX_RPM]``.
     """
 
     FULL_AUTHORITY = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        lo = -1.0 / RPM_SCALE
-        hi = float(rpm_to_action(self.MAX_RPM, self.HOVER_RPM))
+        scale = getattr(self, "ACTION_SCALE", RPM_SCALE)
+        lo = -1.0 / scale
+        hi = float(rpm_to_action(self.MAX_RPM, self.HOVER_RPM, scale))
         shape = self.action_space.shape
         self.action_space = spaces.Box(low=lo, high=hi, shape=shape, dtype=np.float32)
-
-    def _preprocessAction(self, action):
-        self.action_buffer.append(action)
-        rpm = self.HOVER_RPM * (1.0 + RPM_SCALE * np.asarray(action, dtype=float))
-        return np.clip(rpm, 0.0, self.MAX_RPM).reshape(self.NUM_DRONES, 4)
 
 
 def full_authority(env_cls: type) -> type:

@@ -70,6 +70,10 @@ def trajectory_to_json(traj: dict, max_points: int = 3000) -> dict:
     if meta.get("gates"):
         out["gates"] = [{"pos": _r(g["pos"], 4), "yaw": float(g.get("yaw", 0.0)), "size": float(g.get("size", 0.5))}
                         for g in meta["gates"]]
+    rnd = meta.get("randomization")
+    if rnd:  # domain-randomisation perturbation of this episode (wind is drawn as an arrow)
+        out["perturbation"] = {k: rnd[k] for k in ("mass_scale", "wind_force", "wind_accel", "motor_tau",
+                                                   "motor_delay_phys") if k in rnd}
     for k in ("note", "demo"):
         if k in meta:
             out[k] = meta[k]

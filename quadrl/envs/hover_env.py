@@ -1,8 +1,8 @@
 """Minimal hover task built on gym-pybullet-drones.
 
-The agent controls the four motor RPMs of a Crazyflie 2.x (as +/-5% offsets
-around hover RPM) and must fly from a random start position to a target
-point and hold it there.
+The agent controls the four motor RPMs of a Crazyflie 2.x (as offsets of
++/-``action_scale`` around hover RPM, default 5%) and must fly from a random
+start position to a target point and hold it there.
 
 Compared with the library's own HoverAviary this environment:
   * observes position *relative to the target*, so the same policy shape
@@ -35,7 +35,11 @@ class HoverEnv(BaseRLAviary):
         record: bool = False,
         drone_model: DroneModel = DroneModel.CF2X,
         physics: Physics = Physics.PYB,
+        action_scale: float = 0.05,
     ):
+        # rpm = HOVER_RPM * (1 + action_scale * a), a in [-1, 1]. The default 0.05 is the
+        # library's own RPM mapping (0.90-1.10x hover thrust); see RobustHoverEnv for wider.
+        self.ACTION_SCALE = float(action_scale)
         self.TARGET_POS = np.asarray(target_pos, dtype=float)
         self.START_BOX = np.asarray(start_box, dtype=float)
         self.EPISODE_LEN_SEC = episode_len_sec
@@ -67,6 +71,13 @@ class HoverEnv(BaseRLAviary):
             self._start_rng = np.random.default_rng(seed)
         self.INIT_XYZS = self._sample_start(self._start_rng)
         return super().reset(seed=seed, options=options)
+
+    # ----------------------------------------------------------------- action
+    def _preprocessAction(self, action):
+        """Normalised action -> RPM: ``HOVER_RPM * (1 + ACTION_SCALE * a)``, clipped to the motors' range."""
+        self.action_buffer.append(action)
+        rpm = self.HOVER_RPM * (1.0 + self.ACTION_SCALE * np.asarray(action, dtype=float))
+        return np.clip(rpm, 0.0, self.MAX_RPM).reshape(self.NUM_DRONES, 4)
 
     # ------------------------------------------------------------ observation
     def _observationSpace(self):

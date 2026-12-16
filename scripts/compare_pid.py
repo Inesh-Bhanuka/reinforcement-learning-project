@@ -11,6 +11,13 @@ setpoint limiting), to show why the reference governor is needed.
 
     PYTHONPATH=. python scripts/compare_pid.py --seeds 20
 
+With ``--robust-model models/hover_robust_ppo.zip`` (Phase 3) two more rows are
+added, still on the nominal (unperturbed) hover: the domain-randomised PPO in
+``RobustHoverEnv`` (+/-25% RPM, 48 Hz, error-integral observation) and the PID
+clipped to that same +/-25% authority. This shows what robustness costs in
+nominal accuracy and settle time. The table is then written to
+results/pid_comparison_phase3.md (the figure stays the Phase 1 three-way plot).
+
 Outputs: results/pid_comparison.md, results/pid_comparison.png and
 results/trajectories/hover_{ppo,pid,pid_full}_seed{N}.npz.
 """
@@ -28,7 +35,7 @@ import matplotlib.ticker
 import numpy as np
 
 from quadrl.baselines import FullAuthorityHoverEnv, PIDController
-from quadrl.envs import HoverEnv
+from quadrl.envs import HoverEnv, RobustHoverEnv
 from quadrl.rollout import PPOController, run_episode, save_trajectory, tracking_metrics
 
 # Fixed series colours and text inks (project style).
@@ -72,6 +79,7 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--episode-len", type=float, default=15.0)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--robust-model", default=None, help="also evaluate this RobustHoverEnv PPO policy (Phase 3)")
     args = ap.parse_args()
     out = Path(args.out)
     seeds = list(range(args.seeds))
@@ -83,6 +91,12 @@ def main() -> None:
         ("PID, clipped, no setpoint limit", None, HoverEnv,
          PIDController(clip=True, max_setpoint_dist=None, name="PID naive")),
     ]
+    if args.robust_model:
+        runs += [
+            ("PPO robust (±25% RPM, 48 Hz, integral obs)", "ppo_robust", RobustHoverEnv,
+             PPOController(args.robust_model, name="PPO robust")),
+            ("PID, clipped to ±25% RPM (48 Hz)", "pid25", RobustHoverEnv, PIDController(clip=True, name="PID ±25%")),
+        ]
     trajs: dict[str, list[dict]] = {}
     for label, tag, env_cls, ctrl in runs:
         env = env_cls(episode_len_sec=args.episode_len)
@@ -95,6 +109,11 @@ def main() -> None:
         env.close()
         print(f"{label}: done")
     metrics = {k: [tracking_metrics(t) for t in v] for k, v in trajs.items()}
+    # Express action smoothness in HoverEnv units (5% of hover RPM) for every env.
+    for label, _, env_cls, _ in runs:
+        if env_cls is RobustHoverEnv:
+            for m in metrics[label]:
+                m["action_smoothness"] *= 0.25 / 0.05
 
     # ------------------------------------------------------------------ table
     lines = [
@@ -110,7 +129,9 @@ def main() -> None:
         "- *Steady-state error*: distance to target after the first 3 s (mean and RMS); "
         "error, tilt and smoothness are over episodes that did not crash.",
         "- *Action smoothness*: mean |Δaction| per control step, in HoverEnv units "
-        "(1 = 5% of hover RPM), so it is comparable across controllers.",
+        "(1 = 5% of hover RPM), so it is comparable across controllers"
+        + (" (rows in RobustHoverEnv are converted: ×5, and they take 48 instead of 30 steps per second)."
+           if args.robust_model else "."),
         "- *PID* is clipped to the RL agent's ±5% RPM band and uses a 0.1 m reference governor "
         "(setpoint moved towards the target at most 0.1 m ahead of the drone); the last row is the "
         "same clipped PID without it.",
@@ -118,6 +139,10 @@ def main() -> None:
     table = "\n".join(lines)
     print("\n" + table)
     out.mkdir(parents=True, exist_ok=True)
+    if args.robust_model:
+        (out / "pid_comparison_phase3.md").write_text(table + "\n")
+        print(f"\nwrote {out / 'pid_comparison_phase3.md'}")
+        return
     (out / "pid_comparison.md").write_text(table + "\n")
 
     # ----------------------------------------------------------------- figure

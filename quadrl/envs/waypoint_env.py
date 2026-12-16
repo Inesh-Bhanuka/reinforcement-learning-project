@@ -65,6 +65,7 @@ class WaypointEnv(HoverEnv):
         record: bool = False,
         drone_model: DroneModel = DroneModel.CF2X,
         physics: Physics = Physics.PYB,
+        action_scale: float = 0.05,
     ):
         if mode not in ("reach", "timed"):
             raise ValueError(f"mode must be 'reach' or 'timed', got {mode!r}")
@@ -96,6 +97,7 @@ class WaypointEnv(HoverEnv):
             record=record,
             drone_model=drone_model,
             physics=physics,
+            action_scale=action_scale,
         )
         self._dwell_steps = max(1, int(round(self.DWELL_SEC * self.CTRL_FREQ)))
         self._hold_steps = max(1, int(round(self.FINAL_HOLD_SEC * self.CTRL_FREQ)))

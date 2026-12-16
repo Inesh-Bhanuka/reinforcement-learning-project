@@ -24,6 +24,7 @@ function normalise(raw, i) {
     controller: raw.controller ?? '?', seed: raw.seed, env: raw.env ?? '', crashed: !!raw.crashed,
     t: Float32Array.from(raw.t), pos: flat(raw.pos, 3), quat: flat(raw.quat, 4), target: flat(raw.target, 3),
     waypoints: raw.waypoints || [], gates: raw.gates || [], metrics: raw.metrics || {}, visible: true,
+    perturbation: raw.perturbation || null,
   };
   tr.dist = raw.dist ? Float32Array.from(raw.dist) : Float32Array.from({ length: n }, (_, k) => Math.hypot(
     tr.pos[3 * k] - tr.target[3 * k], tr.pos[3 * k + 1] - tr.target[3 * k + 1], tr.pos[3 * k + 2] - tr.target[3 * k + 2]));
@@ -256,12 +257,35 @@ function buildWorld() {
     world.add(tr.drone, tr.trail);
   }
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 1));
+  addWindArrow(bounds);
   bounds.min.z = Math.min(bounds.min.z, 0);
   state.bounds = bounds;
   state.ground = buildGround(bounds);
   world.add(state.ground);
   state.duration = Math.max(0, ...state.trajs.map((tr) => tr.t[tr.t.length - 1]));
   $('timeline').max = state.duration || 1;
+}
+
+// Wind (from domain-randomisation metadata): one arrow upwind of the first target, pointing downwind.
+function addWindArrow(bounds) {
+  const p = state.trajs.map((tr) => tr.perturbation).find((q) => q && q.wind_force);
+  if (!p) return;
+  const f = p.wind_force, mag = Math.hypot(f[0], f[1]);
+  if (mag < 1e-9) return;
+  const dir = new THREE.Vector3(f[0] / mag, f[1] / mag, 0);
+  const tr0 = state.trajs[0];
+  const tgt = new THREE.Vector3(tr0.target[0], tr0.target[1], tr0.target[2]);
+  const len = 0.5;
+  const origin = tgt.clone().addScaledVector(dir, -(len + 0.35));
+  const arrow = new THREE.ArrowHelper(dir, origin, len, 0x5b6b7f, 0.12, 0.07);
+  arrow.line.material.linewidth = 2;
+  world.add(arrow);
+  const accel = p.wind_accel != null ? `${(+p.wind_accel).toFixed(1)} m/s²` : `${(mag * 1000).toFixed(0)} mN`;
+  const mass = p.mass_scale != null && Math.abs(p.mass_scale - 1) > 1e-6 ? ` · mass ${(+p.mass_scale).toFixed(2)}×` : '';
+  const label = textSprite(`wind ${accel}${mass}`, state.dark ? '#c8c8c8' : '#4a5563', 40);
+  label.position.copy(origin).add(new THREE.Vector3(0, 0, 0.12));
+  world.add(label);
+  bounds.expandByPoint(origin);
 }
 
 function resetCamera() {
