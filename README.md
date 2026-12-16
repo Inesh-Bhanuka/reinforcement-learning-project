@@ -10,7 +10,9 @@ Everything is simulated in [gym-pybullet-drones](https://github.com/utiasDSL/gym
 [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and exported to ONNX for
 on-device inference.
 
-> **Status:** Phase 1 in progress. The hover environment and PPO training script are in place.
+> **Status:** Phase 1 done (hover + waypoints, PID baseline, robustness sweep, visualiser). Next: gate racing.
+
+<p align="center"><img src="docs/media/hover_demo.gif" width="480" alt="PPO policy taking off and holding a hover target in PyBullet"></p>
 
 ## Roadmap
 
@@ -26,22 +28,30 @@ on-device inference.
 
 ```
 reinforcement-learning-project/
-├── quadrl/                 # Python package
-│   └── envs/
-│       └── hover_env.py    # Phase 1: hover task (target-relative obs, shaped reward)
+├── quadrl/                     # Python package
+│   ├── envs/
+│   │   ├── hover_env.py        # hover task (target-relative obs, shaped reward)
+│   │   └── waypoint_env.py     # waypoint course built on HoverEnv (same obs)
+│   ├── baselines/pid.py        # PID baseline wrapping gym-pybullet-drones' DSLPIDControl
+│   ├── randomization.py        # mass, wind/gusts and motor-delay perturbations (any HoverEnv subclass)
+│   ├── rollout.py              # controller protocol, episode rollout, trajectory format, metrics
+│   └── viz.py                  # shared helpers for the visualisers
 ├── scripts/
-│   ├── train_hover.py      # PPO training with eval checkpoints + TensorBoard
-│   └── eval_hover.py       # roll out a trained policy, report tracking error
-├── tests/                  # environment sanity checks (pytest)
-├── docs/                   # design notes, figures for the write-up
-├── models/                 # exported policies (ONNX), git-ignored
-├── results/                # training runs and logs, git-ignored
-├── requirements.txt
-└── pyproject.toml
+│   ├── train_hover.py / train_waypoint.py     # PPO training (waypoint can fine-tune from hover)
+│   ├── eval_hover.py / eval_waypoint.py       # evaluation
+│   ├── compare_pid.py / robustness.py         # PPO vs PID, mass/wind sweep
+│   ├── record.py               # roll out controllers -> trajectory .npz
+│   ├── replay.py               # replay trajectories in the PyBullet GUI
+│   ├── render_video.py         # headless GIF/MP4 rendering
+│   └── export_viewer.py        # trajectories -> interactive 3D web viewer
+├── viewer/                     # three.js flight viewer (vendored, no CDN)
+├── models/                     # trained policies: hover_ppo, waypoint_ppo, waypoint_scratch_ppo
+├── docs/figures, docs/media    # plots and demo GIF used in this README
+├── tests/                      # pytest suite
+└── results/                    # training runs, logs, trajectories (git-ignored)
 ```
 
-Planned additions: `quadrl/envs/waypoint_env.py`, `quadrl/envs/gate_race_env.py`,
-`quadrl/randomization.py`, `quadrl/baselines/pid.py`, `scripts/export_onnx.py`,
+Planned additions: `quadrl/envs/gate_race_env.py`, `scripts/export_onnx.py`,
 `pi/` (inference server for the Raspberry Pi) and `scripts/hil_client.py`.
 
 ## Setup
@@ -100,8 +110,74 @@ python scripts/eval_hover.py results/<run>/best_model.zip --gui
 
 ## Results
 
-_Coming soon: learning curves, PPO vs. PID tracking error, gate lap times, robustness
-sweeps and Raspberry Pi latency measurements._
+### Hover (PPO, 1M steps)
+
+![Hover training curve](docs/figures/hover_training_curve.png)
+
+The policy flies the full episode from ~150k steps; return plateaus near 210 (best 212 at 860k).
+Rolled out for 15 s (nearly twice the training horizon) from 20 random starts it never crashes,
+settles within 10 cm in ~1.4 s and then holds the target to ~3 mm.
+
+### PPO vs PID
+
+![PPO vs PID](docs/figures/pid_comparison.png)
+
+| Controller | Settle time [s] | Steady-state error [cm] | Max tilt [deg] | Crash rate | Action smoothness |
+|---|---|---|---|---|---|
+| **PPO** | 1.41 ± 0.14 | **0.32 ± 0.03** | 9.4 ± 2.7 | 0% | **0.032** |
+| PID, same ±5% RPM authority | 3.01 ± 0.37 | 1.76 ± 0.45 | 5.2 ± 2.0 | 0% | 0.920 |
+| PID, full motor authority | **0.96 ± 0.41** | 1.95 ± 0.32 | 27.2 ± 11.1 | 5% | 1.567 |
+
+20 seeds, 15 s episodes. With the same actuator limits as the agent, the stock PID crashes every time
+unless its setpoint is rate-limited (0.1 m reference governor); even then PPO is ~5× more accurate,
+twice as fast to settle and ~30× smoother. Full details: [docs/figures/pid_comparison.md](docs/figures/pid_comparison.md).
+
+### Robustness: mass and wind
+
+![Robustness sweep](docs/figures/robustness.png)
+
+PPO was trained only on nominal dynamics. Within the actuator band (mass 0.95–1.05×) it degrades
+gracefully, but with no integral action its hover error grows roughly linearly with wind
+(8 / 16 / 24 cm at 0.5 / 1.0 / 1.5 m/s²), where the PID's integrator holds it to a few cm. Beyond ±10% mass
+the ±5% RPM action space physically can't hold altitude for either clipped controller. This is
+the motivation for Phase 3 (domain randomisation, and possibly an error-history input).
+Tables: [docs/figures/robustness.md](docs/figures/robustness.md).
+
+### Waypoints
+
+![Waypoint learning curves](docs/figures/waypoint_learning_curve.png)
+![Waypoint flight](docs/figures/waypoint_trajectory.png)
+
+| Policy (50 courses, 224 waypoints) | Waypoints reached | Courses completed | Time to finish | Crash rate |
+|---|---|---|---|---|
+| Fine-tuned from hover | 92.4% | 90% | **8.5 s** | 10% |
+| From scratch | **96.0%** | **94%** | 10.9 s | **6%** |
+| Hover policy, zero-shot | 32.6% | 12% | 7.0 s | 88% |
+
+Fine-tuning from the hover policy (critic re-initialised, exploration noise raised) gives a large head
+start: it completes courses from the first evaluation, while the from-scratch run needs ~250k steps to
+complete any. The from-scratch policy ends up slightly more reliable but slower. Single training seed each,
+so treat the gap as indicative.
+
+## Visualise flights
+
+```bash
+# 1. record trajectories (PPO and PID, hover or waypoint course)
+python scripts/record.py --model "PPO=models/hover_ppo.zip" --pid --seeds 0-2
+python scripts/record.py --env waypoint --model "PPO=models/waypoint_scratch_ppo.zip" --pid --seeds 47
+
+# 2a. interactive 3D viewer: one self-contained HTML file, opens by double-click
+python scripts/export_viewer.py results/trajectories/hover_ppo_seed0.npz results/trajectories/hover_pid_seed0.npz --title "PPO vs PID" --standalone
+#     -> viewer/standalone.html  (orbit, play/scrub, speed, live distance plot)
+
+# 2b. replay in the PyBullet GUI
+python scripts/replay.py results/trajectories --speed 0.5 --loop --follow
+
+# 2c. render a GIF/MP4 (headless)
+python scripts/render_video.py results/trajectories/hover_ppo_seed0.npz --gif out.gif --camera orbit
+```
+
+See [viewer/README.md](viewer/README.md) for details.
 
 ## License
 
