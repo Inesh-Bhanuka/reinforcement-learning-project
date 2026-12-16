@@ -1,5 +1,9 @@
 // QuadRL flight viewer: plays back trajectories exported by scripts/export_viewer.py.
+//
 // World frame is the simulator's: metres, Z up. Quaternions are (x, y, z, w) like PyBullet.
+// Sections: data loading -> three.js scene (ground, drones, gates, trails) -> legend and
+// readouts -> distance plot -> playback -> main loop -> UI wiring. No build step: this file is
+// an ES module served as is, or inlined into viewer/standalone.html by export_viewer.py.
 import * as THREE from './vendor/three.module.min.js';
 
 const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600'];
@@ -27,7 +31,9 @@ function normalise(raw, i) {
     perturbation: raw.perturbation || null, race: raw.race || null,
   };
   tr.dist = raw.dist ? Float32Array.from(raw.dist) : Float32Array.from({ length: n }, (_, k) => Math.hypot(
-    tr.pos[3 * k] - tr.target[3 * k], tr.pos[3 * k + 1] - tr.target[3 * k + 1], tr.pos[3 * k + 2] - tr.target[3 * k + 2]));
+    tr.pos[3 * k] - tr.target[3 * k],
+    tr.pos[3 * k + 1] - tr.target[3 * k + 1],
+    tr.pos[3 * k + 2] - tr.target[3 * k + 2]));
   tr.tilt = raw.tilt ? Float32Array.from(raw.tilt) : Float32Array.from({ length: n }, (_, k) => {
     const [x, y] = [tr.quat[4 * k], tr.quat[4 * k + 1]];           // body z-axis vs world z
     return THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(1 - 2 * (x * x + y * y), -1, 1)));
@@ -180,7 +186,9 @@ function makeTargetMarker(p) {
     new THREE.MeshStandardMaterial({ color: TARGET_COLOR, roughness: 0.4, transparent: true, opacity: 0.9 }));
   sphere.position.set(...p);
   const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...p), new THREE.Vector3(p[0], p[1], 0)]);
-  const drop = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: TARGET_COLOR, dashSize: 0.04, gapSize: 0.03, transparent: true, opacity: 0.6 }));
+  const drop = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({
+    color: TARGET_COLOR, dashSize: 0.04, gapSize: 0.03, transparent: true, opacity: 0.6,
+  }));
   drop.computeLineDistances();
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.06, 40),
     new THREE.MeshBasicMaterial({ color: TARGET_COLOR, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
@@ -281,7 +289,8 @@ function addWindArrow(bounds) {
   arrow.line.material.linewidth = 2;
   world.add(arrow);
   const accel = p.wind_accel != null ? `${(+p.wind_accel).toFixed(1)} m/s²` : `${(mag * 1000).toFixed(0)} mN`;
-  const mass = p.mass_scale != null && Math.abs(p.mass_scale - 1) > 1e-6 ? ` · mass ${(+p.mass_scale).toFixed(2)}×` : '';
+  const mass = p.mass_scale != null && Math.abs(p.mass_scale - 1) > 1e-6
+    ? ` · mass ${(+p.mass_scale).toFixed(2)}×` : '';
   const label = textSprite(`wind ${accel}${mass}`, state.dark ? '#c8c8c8' : '#4a5563', 40);
   label.position.copy(origin).add(new THREE.Vector3(0, 0, 0.12));
   world.add(label);
@@ -335,7 +344,8 @@ function buildLegend() {
 }
 
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(s).replace(/[&<>"']/g, (c) => entities[c]);
 }
 
 // ------------------------------------------------------------------ plot (distance to target vs time)
@@ -430,9 +440,10 @@ function applyTime(forceReadout = false) {
     tr.idx = i;
   }
   // Highlight targets that are currently active for any drone.
+  const near = (tr, axis, v) => Math.abs(tr.target[3 * tr.idx + axis] - v) < 1e-3;
   for (const m of targetMarkers) {
-    const active = state.trajs.some((tr) => tr.visible && Math.abs(tr.target[3 * tr.idx] - m.userData.pos.x) < 1e-3 &&
-      Math.abs(tr.target[3 * tr.idx + 1] - m.userData.pos.y) < 1e-3 && Math.abs(tr.target[3 * tr.idx + 2] - m.userData.pos.z) < 1e-3);
+    const { x, y, z } = m.userData.pos;
+    const active = state.trajs.some((tr) => tr.visible && near(tr, 0, x) && near(tr, 1, y) && near(tr, 2, z));
     m.userData.sphere.scale.setScalar(active ? 1.3 : 0.8);
     m.userData.sphere.material.opacity = active ? 0.95 : 0.45;
   }
@@ -456,7 +467,9 @@ function applyTime(forceReadout = false) {
 function raceText(race, t) {
   const passed = race.pass_times.filter((x) => x <= t + 1e-6).length;
   const total = race.n_gates * race.laps;
-  if (passed >= total && race.finished) return `${passed}/${total} · done ${race.lap_times.map((x) => x.toFixed(2)).join(' + ')} s`;
+  if (passed >= total && race.finished) {
+    return `${passed}/${total} · done ${race.lap_times.map((x) => x.toFixed(2)).join(' + ')} s`;
+  }
   const lap = Math.min(race.laps, Math.floor(passed / race.n_gates) + 1);
   return `${passed}/${total} · lap ${lap}/${race.laps}`;
 }
@@ -554,10 +567,20 @@ function setData(payload, sourceName) {
 $('btn-play').addEventListener('click', () => setPlaying(!state.playing));
 $('timeline').addEventListener('input', (e) => setTime(+e.target.value));
 for (const b of $('speeds').children) b.addEventListener('click', () => setSpeed(+b.dataset.speed));
-$('btn-loop').addEventListener('click', () => { state.loop = !state.loop; $('btn-loop').classList.toggle('on', state.loop); });
+$('btn-loop').addEventListener('click', () => {
+  state.loop = !state.loop;
+  $('btn-loop').classList.toggle('on', state.loop);
+});
 $('btn-scale').addEventListener('click', () => setScale(state.scale === 1));
-$('btn-follow').addEventListener('click', () => { state.follow = !state.follow; $('btn-follow').classList.toggle('on', state.follow); });
-$('btn-reset').addEventListener('click', () => { state.follow = false; $('btn-follow').classList.remove('on'); resetCamera(); });
+$('btn-follow').addEventListener('click', () => {
+  state.follow = !state.follow;
+  $('btn-follow').classList.toggle('on', state.follow);
+});
+$('btn-reset').addEventListener('click', () => {
+  state.follow = false;
+  $('btn-follow').classList.remove('on');
+  resetCamera();
+});
 $('btn-theme').addEventListener('click', () => setDark(!state.dark));
 window.addEventListener('resize', resize);
 window.addEventListener('keydown', (e) => {
@@ -572,7 +595,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'r' || e.key === 'R') $('btn-reset').click();
   else if (e.key === 'd' || e.key === 'D') $('btn-theme').click();
   else if (e.key === 'l' || e.key === 'L') $('btn-loop').click();
-  else if (e.key === '+' || e.key === ']') setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(state.speed) + 1)]);
+  else if (e.key === '+' || e.key === ']') {
+    setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(state.speed) + 1)]);
+  }
   else if (e.key === '-' || e.key === '[') setSpeed(SPEEDS[Math.max(0, SPEEDS.indexOf(state.speed) - 1)]);
 });
 

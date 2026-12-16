@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "RL Quadcopter Racing: hover, waypoints and gate racing with PPO in gym-pybullet-drones"
+type: software
+authors:
+  - given-names: Inesh
+    family-names: Bhanuka
+repository-code: "https://github.com/Inesh-Bhanuka/reinforcement-learning-project"
+license: MIT
+version: 0.1.0
+keywords:
+  - reinforcement learning
+  - quadcopter
+  - PPO
+  - domain randomisation
+  - gym-pybullet-drones
