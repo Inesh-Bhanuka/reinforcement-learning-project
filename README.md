@@ -135,8 +135,8 @@ settles within 10 cm in ~1.4 s and then holds the target to ~3 mm.
 | PID, full motor authority | **0.96 ± 0.41** | 1.95 ± 0.32 | 27.2 ± 11.1 | 5% | 1.567 |
 
 20 seeds, 15 s episodes. With the same actuator limits as the agent, the stock PID crashes every time
-unless its setpoint is rate-limited (0.1 m reference governor); even then PPO is ~5× more accurate,
-twice as fast to settle and ~30× smoother. Full details: [docs/figures/pid_comparison.md](docs/figures/pid_comparison.md).
+unless its setpoint is rate-limited (0.1 m reference governor); even then PPO is 4–5× more accurate,
+twice as fast to settle and 4–28× smoother (3 training seeds: error 0.38 ± 0.09 cm, settle 1.43 ± 0.02 s). Full details: [docs/figures/pid_comparison.md](docs/figures/pid_comparison.md).
 
 ### Robustness: mass and wind
 
@@ -162,8 +162,9 @@ Tables: [docs/figures/robustness.md](docs/figures/robustness.md).
 
 Fine-tuning from the hover policy (critic re-initialised, exploration noise raised) gives a large head
 start: it completes courses from the first evaluation, while the from-scratch run needs ~250k steps to
-complete any. The from-scratch policy ends up slightly more reliable but slower. Single training seed each,
-so treat the gap as indicative.
+complete any. The from-scratch policy ends up more reliable but slower. A 3-seed re-run (with a reconstructed fine-tune recipe)
+shows the same direction with a larger gap: from scratch reaches 97.5 ± 3.0% of waypoints vs 71.6 ± 20.2% for
+the fine-tune, which finishes faster (7.7 vs 10.0 s). See [docs/figures/seeds_summary.md](docs/figures/seeds_summary.md).
 
 ## Phase 3: robust hover
 
@@ -211,7 +212,7 @@ more motor authority alone doesn't buy robustness.
 On a perfect nominal hover the robust policy is less precise (2.75 cm vs 0.32 cm, settle 2.5 s vs 1.4 s) and its motor
 commands are much rougher. With a realistic 20–30 ms motor lag, the conditions it trained on, its error drops to 1.0 cm.
 Before running it on real hardware it needs a stronger smoothness penalty or an action filter.
-One training seed per configuration, so treat exact numbers as indicative.
+The robust policy and its no-integral ablation were trained with one seed; the smooth policy below has 3.
 Design notes, full tables and caveats: [docs/phase3_notes.md](docs/phase3_notes.md).
 
 Train it yourself: `python scripts/train_robust.py --subproc` (add `--no-integral` for the ablation);
@@ -221,17 +222,19 @@ sweep: `python scripts/robustness.py --preset phase3`.
 
 The first robust policy chattered: its commands changed by about 20% of hover RPM every step. Adding action-rate,
 jerk and body-rate penalties (in physical units), plus a small precision bonus near the target, and retraining
-from scratch fixed it without giving up robustness:
+from scratch fixed it without giving up robustness (3 training seeds, mean ± std; `hover_smooth_ppo.zip` is seed 0):
 
 | Controller | Grid crashes | Grid mean error | Calm-air error | Settle time | Command change per step |
 |---|---|---|---|---|---|
 | PPO robust | 0% | 4.1 cm | 2.75 cm | 2.53 s | 20.4% |
-| **PPO smooth** (`hover_smooth_ppo.zip`) | **0%** | **1.6 cm** | 0.75 cm | **1.36 s** | **0.10%** |
+| **PPO smooth**, 3 seeds | **0%** | **1.7 ± 0.2 cm** | 0.70 ± 0.09 cm | **1.30 ± 0.26 s** | **0.32 ± 0.23%** |
 | PID ±25% | 0% | 6.1 cm | 1.61 cm | 2.94 s | 8.1% |
 
 ![Smoothness comparison](docs/figures/smoothness_comparison.png)
 
-Fine-tuning the chattering policy with the same penalties recovered precision but stayed 10–90× rougher than
+![Hover results over 3 training seeds](docs/figures/hover_seeds_summary.png)
+
+Fine-tuning the chattering policy with the same penalties recovered precision but stayed 7–90× rougher than
 training from scratch: once a policy has learned to chatter, it rarely unlearns it. The smooth policy also has 0% crashes
 from 0–50 ms motor lag and 0–33 ms delay. Details: [docs/smoothness_notes.md](docs/smoothness_notes.md),
 sweep figures `docs/figures/robustness_phase3b*.png`.
@@ -247,24 +250,28 @@ gate after next) start with zero weights.
 
 ![Race tracks](docs/figures/race_track.png)
 
-| Track | Controller | Finished | 2-lap time | Best lap | Command change per step |
-|---|---|---|---|---|---|
-| circle | **PPO racer** | 100% | 10.46 s | 4.98 s | **1.6%** |
-| circle | PID racer | 100% | **9.57 s** | **4.25 s** | 7.0% |
-| circle | PPO from scratch | 100% | 24.15 s | 10.83 s | 2.4% |
-| figure8 | **PPO racer** | 100% | 12.42 s | 5.69 s | **1.3%** |
-| figure8 | PID racer | 100% | **12.02 s** | 5.73 s | 6.8% |
-| figure8 | PPO from scratch | 0% | – | – | 2.3% |
+| Track | Controller | Finished | 2-lap time | Command change per step |
+|---|---|---|---|---|
+| circle | **PPO racer** (3 seeds) | 100 / 100 / 100% | 9.92 ± 0.50 s | **2.0 ± 0.5%** |
+| circle | PID racer | 100% | **9.57 s** | 7.0% |
+| circle | PPO from scratch (3 seeds) | 80 / 0 / 0% | 22.5 s (1 seed) | – |
+| figure8 | **PPO racer** (3 seeds) | 100 / 100 / 100% | 12.30 ± 0.24 s | **1.7 ± 0.4%** |
+| figure8 | PID racer | 100% | **12.02 s** | 6.8% |
+| figure8 | PPO from scratch (3 seeds) | 0 / 0 / 0% | – | – |
 
-20 races per track, nominal dynamics, top speeds about 2.5–2.9 m/s.
+20 races per track per seed, nominal dynamics, top speeds about 2.5–2.9 m/s. Each seed's checkpoint is chosen by the same
+selection run (15 races per track); from-scratch runs were stopped at 1.25M steps.
 
-![Race learning curve](docs/figures/race_learning_curve.png)
+![Race times over seeds](docs/figures/race_times_seeds.png)
 
-- The PPO racer finishes every race, **within 3–9% of a tuned PID's time, with 4–5× smoother motor commands**.
-- **Warm-starting from the hover policy is what makes it work.** With the same budget, training from scratch is 2.3× slower on
-  the circle and can't finish the figure-8. The hover policy alone, with no racing training, crashes after about 3 gates.
-- **Open problem:** under mild perturbation (mass ±10%, wind ≤ 0.5 m/s², motor lag), both racers crash most of the
-  time (PPO finishes 20% of circle races and 0% of figure-8 races; PID 40% and 10%). The learning curve shows the same
+![Race learning curve over seeds](docs/figures/race_learning_curve_seeds.png)
+
+- The PPO racer finishes every race and is **on par with a tuned PID: 2–4% slower on average over 3 training seeds**, with a
+  seed-to-seed spread as large as the gap (one seed beats the PID on the circle), and **3–4× smoother motor commands**.
+- **Warm-starting from the hover policy is what makes it work.** Every fine-tuned seed finishes 100% of races on both tracks.
+  With the same budget, no from-scratch seed finishes a figure-8 race and only one finishes circle races (2.3× slower). The hover policy alone, with no racing training, crashes after about 3 gates.
+- **Open problem:** under mild perturbation (mass ±10%, wind ≤ 0.5 m/s², motor lag), no controller is reliable: over
+  3 training seeds the PPO racer finishes 47 ± 25% of circle and 23 ± 32% of figure-8 races (PID 40% and 10%). The learning curve shows the same
   thing: performance dropped once training reached the full randomisation. Robust racing at speed is the next thing to fix.
 
 Train: `python scripts/train_race.py --init-from models/hover_smooth_ppo.zip --subproc`; evaluate: `python scripts/eval_race.py`.
