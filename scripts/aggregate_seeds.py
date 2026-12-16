@@ -58,13 +58,12 @@ def mean_std(values) -> tuple[float | None, float | None, int]:
     return float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else 0.0, len(v)
 
 
-def fmt_ms(values, nd: int = 2, scale: float = 1.0, total: int | None = None) -> str:
+def fmt_ms(values, nd: int = 2, scale: float = 1.0, unit: str = "") -> str:
     """``mean ± std`` of the non-missing values, with ``(k/n seeds)`` when some are missing."""
     m, s, k = mean_std([None if x is None else x * scale for x in values])
     if m is None:
         return "–"
-    n = total if total is not None else len(values)
-    return f"{m:.{nd}f} ± {s:.{nd}f}" + ("" if k == n else f" ({k}/{n} seeds)")
+    return f"{m:.{nd}f} ± {s:.{nd}f}{unit}" + ("" if k == len(values) else f" ({k}/{len(values)} seeds)")
 
 
 def fmt(v, nd: int = 2, scale: float = 1.0) -> str:
@@ -137,11 +136,21 @@ def _nominal_stats(eps: list[dict], pct_scale: float) -> dict:
             "smooth_pct": float(np.mean([m["action_smoothness"] for m in ok]) * pct_scale) if ok else None}
 
 
+def _ckpt_name(label: str) -> str:
+    """``run/model_2250000_steps`` -> ``2.25M``; ``run/best_model`` -> ``EvalCallback best``."""
+    m = re.search(r"model_(\d+)_steps", label)
+    if m:
+        return f"{int(m.group(1)) / 1e6:.2f}M"
+    if label.startswith("models/"):
+        return "committed (3.75M)" if label.endswith("hover_smooth_ppo") else label
+    return "EvalCallback best" if label.endswith("best_model") else label
+
+
 def extract_smooth(raw: Path) -> dict | None:
     out: dict = {"select": {}, "grid": {}, "nominal": {}, "ref": {}}
     for p in sorted(raw.glob("smooth_select_s*.json")):
         best = json.loads(p.read_text())["table"][0]
-        out["select"][_seed_of(p)] = {"label": best["label"], "dr_crashes": best["dr"]["crashes"],
+        out["select"][_seed_of(p)] = {"label": _ckpt_name(best["label"]), "dr_crashes": best["dr"]["crashes"],
                                       "dr_n": best["dr"]["n"], "dr_err_cm": best["dr"]["err_cm"],
                                       "dr_smooth_pct": best["dr"]["smooth_pct"], "nom_err_cm": best["nominal"]["err_cm"]}
     for p in sorted(raw.glob("robustness_phase3b_s*.json")):
@@ -227,8 +236,8 @@ def race_md(race: dict) -> list[str]:
                 if not names:
                     continue
                 rows = [ev[n][t] for n in names]
-                L.append(f"| {t} | {label} | {len(names)} | {fmt_ms([r['finish_rate'] for r in rows], 0, 100)}% | "
-                         f"{fmt_ms([r['crash_rate'] for r in rows], 0, 100)}% | "
+                L.append(f"| {t} | {label} | {len(names)} | {fmt_ms([r['finish_rate'] for r in rows], 0, 100, unit='%')} | "
+                         f"{fmt_ms([r['crash_rate'] for r in rows], 0, 100, unit='%')} | "
                          f"{fmt_ms([r['race_time'] for r in rows])} | {fmt_ms([r['smooth_pct'] for r in rows])} |")
             if "PID racer" in ev:
                 s = ev["PID racer"][t]
@@ -247,8 +256,8 @@ def race_md(race: dict) -> list[str]:
             names = [x for x in dr if x.startswith("PPO fine-tune s")]
             if len(names) > 1:
                 L.append(f"| {t} | **PPO fine-tune, mean ± std** | "
-                         f"{fmt_ms([dr[x][t]['finish_rate'] for x in names], 0, 100)}% | "
-                         f"{fmt_ms([dr[x][t]['crash_rate'] for x in names], 0, 100)}% |")
+                         f"{fmt_ms([dr[x][t]['finish_rate'] for x in names], 0, 100, unit='%')} | "
+                         f"{fmt_ms([dr[x][t]['crash_rate'] for x in names], 0, 100, unit='%')} |")
         L.append("")
     if race["curves"]:
         L += ["Finish rate vs training steps (selection episodes, mean over both tracks; mean [min–max] over seeds):",
@@ -280,9 +289,9 @@ def smooth_md(sm: dict) -> list[str]:
                  f"{fmt(n.get('err_cm'))} | {fmt(n.get('settle_s'))} | {fmt(n.get('smooth_pct'))} |")
     col = lambda d, k: [(d.get(s) or {}).get(k) for s in seeds]  # noqa: E731
     L.append(f"| **mean ± std** | | {fmt_ms(col(sm['select'], 'dr_crashes'), 1)} | {fmt_ms(col(sm['select'], 'dr_err_cm'))} | "
-             f"{fmt_ms(col(sm['grid'], 'crash_rate'), 1, 100)}% | {fmt_ms(col(sm['grid'], 'mean_err_cm'))} | "
+             f"{fmt_ms(col(sm['grid'], 'crash_rate'), 1, 100, unit='%')} | {fmt_ms(col(sm['grid'], 'mean_err_cm'))} | "
              f"{fmt_ms(col(sm['grid'], 'worst_cell_cm'))} | {fmt_ms(col(sm['grid'], 'smooth_pct'))} | "
-             f"{fmt_ms(col(sm['grid'], 'motor_crash_rate'), 0, 100)}% | {fmt_ms(col(sm['nominal'], 'err_cm'))} | "
+             f"{fmt_ms(col(sm['grid'], 'motor_crash_rate'), 0, 100, unit='%')} | {fmt_ms(col(sm['nominal'], 'err_cm'))} | "
              f"{fmt_ms(col(sm['nominal'], 'settle_s'))} | {fmt_ms(col(sm['nominal'], 'smooth_pct'))} |")
     L += ["", "References (do not depend on the smooth policy's training seed):", "",
           "| Controller | Grid crash rate | Grid mean error [cm] | Worst cell [cm] | Grid smoothness [%] |", "|---|---|---|---|---|"]
@@ -331,9 +340,9 @@ def waypoint_md(wp: dict) -> list[str]:
                      f"{fmt(r['mean_completion_time_s'], 1)} | {r['crash_rate'] * 100:.0f}% |")
         if len(labels) > 1:
             col = lambda key: [wp[k][key] for k in labels]  # noqa: E731
-            L.append(f"| **{name}, mean ± std** | {len(labels)} seeds | {fmt_ms(col('reach_rate'), 1, 100)}% | "
-                     f"{fmt_ms(col('completion_rate'), 0, 100)}% | {fmt_ms(col('mean_completion_time_s'), 1)} | "
-                     f"{fmt_ms(col('crash_rate'), 0, 100)}% |")
+            L.append(f"| **{name}, mean ± std** | {len(labels)} seeds | {fmt_ms(col('reach_rate'), 1, 100, unit='%')} | "
+                     f"{fmt_ms(col('completion_rate'), 0, 100, unit='%')} | {fmt_ms(col('mean_completion_time_s'), 1)} | "
+                     f"{fmt_ms(col('crash_rate'), 0, 100, unit='%')} |")
     for k in sorted(k for k in wp if k.startswith("committed")):
         r = wp[k]
         L.append(f"| committed model ({k.removeprefix('committed_')}) | 0 | {r['reach_rate'] * 100:.1f}% | "

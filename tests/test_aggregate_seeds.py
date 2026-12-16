@@ -18,7 +18,8 @@ def test_mean_std_uses_sample_std_and_skips_missing():
 
 
 def test_fmt_ms_reports_missing_seeds():
-    assert agg.fmt_ms([0.5, 1.0, 1.0], nd=0, scale=100) == "83 ± 29"
+    assert agg.fmt_ms([0.5, 1.0, 1.0], nd=0, scale=100, unit="%") == "83 ± 29%"
+    assert agg.fmt_ms([0.5, None], nd=0, scale=100, unit="%") == "50 ± 0% (1/2 seeds)"
     assert agg.fmt_ms([10.0, None, 12.0]) == "11.00 ± 1.41 (2/3 seeds)"
     assert agg.fmt_ms([None, None]) == "–"
 

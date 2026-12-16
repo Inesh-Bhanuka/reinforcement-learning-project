@@ -74,10 +74,10 @@ Finish rate vs training steps (selection episodes, mean over both tracks; mean [
 
 | Training seed | Checkpoint | DR crashes (80) | DR error [cm] | Grid crash rate | Grid mean error [cm] | Worst cell [cm] | Grid smoothness [%] | Motor sweep crashes | Nominal error [cm] | Nominal settle [s] | Nominal smoothness [%] |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 | models/hover_smooth_ppo | 2/80 | 2.26 | 0.0% | 1.58 | 2.87 | 0.10 | 0% | 0.75 | 1.36 | 0.10 |
-| 1 | hover_smooth_s1_20261216-200936/model_2250000_steps | 3/80 | 2.14 | –% | – | – | – | –% | 0.60 | 1.52 | 0.31 |
-| 2 | hover_smooth_s2_20261216-200936/model_4000000_steps | 1/80 | 2.66 | –% | – | – | – | –% | 0.76 | 1.02 | 0.56 |
-| **mean ± std** | | 2.0 ± 1.0 | 2.35 ± 0.28 | 0.0 ± 0.0 (1/3 seeds)% | 1.58 ± 0.00 (1/3 seeds) | 2.87 ± 0.00 (1/3 seeds) | 0.10 ± 0.00 (1/3 seeds) | 0 ± 0 (1/3 seeds)% | 0.70 ± 0.09 | 1.30 ± 0.26 | 0.32 ± 0.23 |
+| 0 | committed (3.75M) | 2/80 | 2.26 | 0.0% | 1.58 | 2.87 | 0.10 | 0% | 0.75 | 1.36 | 0.10 |
+| 1 | 2.25M | 3/80 | 2.14 | 0.0% | 1.48 | 2.70 | 0.16 | 0% | 0.60 | 1.52 | 0.31 |
+| 2 | 4.00M | 1/80 | 2.66 | 0.0% | 1.92 | 3.52 | 0.23 | 0% | 0.76 | 1.02 | 0.56 |
+| **mean ± std** | | 2.0 ± 1.0 | 2.35 ± 0.28 | 0.0 ± 0.0% | 1.66 ± 0.23 | 3.03 ± 0.43 | 0.16 ± 0.06 | 0 ± 0% | 0.70 ± 0.09 | 1.30 ± 0.26 | 0.32 ± 0.23 |
 
 References (do not depend on the smooth policy's training seed):
 
