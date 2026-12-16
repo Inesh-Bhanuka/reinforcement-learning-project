@@ -33,7 +33,10 @@ The fine-tune's finish rate then drops to 50–60% once the curriculum reaches f
 (around 1M steps), recovers at 1.75M, and drops again. The policy hasn't yet learned to race reliably under the
 full perturbation. That is the main open problem (see below).
 
-## Results (nominal dynamics, 20 episodes per track)
+## Results (nominal dynamics, 20 episodes per track, training seed 0)
+
+Seed 0 only; the [multi-seed check](#multi-seed-check-3-training-seeds-per-configuration) below gives the spread
+over three training seeds and revises the speed and smoothness comparison with the PID.
 
 | Track | Controller | Finished | Race time (2 laps) | Best lap | Max speed | Smoothness |
 |---|---|---|---|---|---|---|
