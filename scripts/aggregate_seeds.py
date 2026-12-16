@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -32,6 +33,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from eval_race import rank_key  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "docs/figures"
@@ -90,14 +94,15 @@ def extract_race(raw: Path) -> dict | None:
             rows = json.loads(p.read_text())
             s = _seed_of(p)
             out["curves"].setdefault(kind, {})[s] = {r["steps"]: r["finish_rate"] for r in rows}
-            best = sorted(rows, key=lambda r: (-r["finish_rate"], r["race_time"] or 1e9))[0]
+            best = sorted(rows, key=rank_key)[0]
             out["selected"].setdefault(kind, {})[s] = {"steps": best["steps"], "finish_rate": best["finish_rate"],
-                                                       "race_time": best["race_time"]}
-    ev = _load(raw / "race_eval.json")
-    if ev and "nominal" in ev:
-        for track, per in ev["nominal"]["summary"].items():
+                                                       "race_time": best["race_time"], "gate_frac": best["gate_frac"]}
+    ev = _load(raw / "race_eval.json") or {}
+    for cond, key in (("nominal", "eval"), ("dr", "eval_dr")):
+        out[key] = {}
+        for track, per in ev.get(cond, {}).get("summary", {}).items():
             for name, s in per.items():
-                out["eval"].setdefault(name, {})[track] = {
+                out[key].setdefault(name, {})[track] = {
                     k: s[k] for k in ("n", "finish_rate", "crash_rate", "race_time", "lap_best", "smooth_pct",
                                       "max_speed")}
     return out if (out["curves"] or out["eval"]) else None
@@ -179,13 +184,13 @@ def race_md(race: dict) -> list[str]:
     L = ["## Gate racing: fine-tune from hover vs from scratch", ""]
     if race["selected"]:
         L += ["Checkpoint selection (`eval_race.py --select`, 15 nominal episodes per track, seeds 0–14; finish "
-              "rate first, then race time):", "",
-              "| Run | Training seed | Selected checkpoint | Finish rate (selection) | Race time (selection) [s] |",
-              "|---|---|---|---|---|"]
+              "rate first, then race time, then gates passed):", "",
+              "| Run | Training seed | Selected checkpoint | Finish rate (selection) | Gates passed (selection) | "
+              "Race time (selection) [s] |", "|---|---|---|---|---|---|"]
         for kind in ("ft", "scratch"):
             for s, r in sorted(race["selected"].get(kind, {}).items()):
                 L.append(f"| {RACE_NAMES[kind]} | {s} | {r['steps'] / 1e6:.2f}M | {r['finish_rate'] * 100:.0f}% | "
-                         f"{fmt(r['race_time'])} |")
+                         f"{r['gate_frac'] * 100:.0f}% | {fmt(r['race_time'])} |")
         L.append("")
     ev = race["eval"]
     if ev:
@@ -215,6 +220,21 @@ def race_md(race: dict) -> list[str]:
                 s = ev["PID racer"][t]
                 L.append(f"| {t} | PID racer (deterministic) | – | {s['finish_rate'] * 100:.0f}% | "
                          f"{s['crash_rate'] * 100:.0f}% | {fmt(s['race_time'])} | {s['smooth_pct']:.2f} |")
+        L.append("")
+    dr = race.get("eval_dr")
+    if dr:
+        n = next(iter(next(iter(dr.values())).values()))["n"]
+        L += [f"Under the mild perturbation (`eval_race.py --dr`, `RACE_DR`, {n} episodes per track):", "",
+              "| Track | Controller | Finished | Crashed |", "|---|---|---|---|"]
+        for t in TRACKS:
+            for name in dr:
+                L.append(f"| {t} | {name} | {dr[name][t]['finish_rate'] * 100:.0f}% | "
+                         f"{dr[name][t]['crash_rate'] * 100:.0f}% |")
+            names = [x for x in dr if x.startswith("PPO fine-tune s")]
+            if len(names) > 1:
+                L.append(f"| {t} | **PPO fine-tune, mean ± std** | "
+                         f"{fmt_ms([dr[x][t]['finish_rate'] for x in names], 0, 100)}% | "
+                         f"{fmt_ms([dr[x][t]['crash_rate'] for x in names], 0, 100)}% |")
         L.append("")
     if race["curves"]:
         L += ["Finish rate vs training steps (selection episodes, mean over both tracks; mean [min–max] over seeds):",

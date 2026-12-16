@@ -24,6 +24,20 @@
      "750000": 0.0,
      "1000000": 0.4,
      "1250000": 0.3333333333333333
+    },
+    "1": {
+     "250000": 0.0,
+     "500000": 0.0,
+     "750000": 0.0,
+     "1000000": 0.0,
+     "1250000": 0.0
+    },
+    "2": {
+     "250000": 0.0,
+     "500000": 0.0,
+     "750000": 0.0,
+     "1000000": 0.0,
+     "1250000": 0.0
     }
    }
   },
@@ -32,23 +46,261 @@
     "1": {
      "steps": 750000,
      "finish_rate": 1.0,
-     "race_time": 10.922916666666667
+     "race_time": 10.922916666666667,
+     "gate_frac": 1.0
     },
     "2": {
      "steps": 1000000,
      "finish_rate": 1.0,
-     "race_time": 10.966666666666669
+     "race_time": 10.966666666666669,
+     "gate_frac": 1.0
     }
    },
    "scratch": {
     "0": {
      "steps": 1000000,
      "finish_rate": 0.4,
-     "race_time": null
+     "race_time": null,
+     "gate_frac": 0.65
+    },
+    "1": {
+     "steps": 1000000,
+     "finish_rate": 0.0,
+     "race_time": null,
+     "gate_frac": 0.5972222222222223
+    },
+    "2": {
+     "steps": 1250000,
+     "finish_rate": 0.0,
+     "race_time": null,
+     "gate_frac": 0.16666666666666666
     }
    }
   },
-  "eval": {}
+  "eval": {
+   "PPO fine-tune s0": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 10.457291666666666,
+     "lap_best": 4.979166666666667,
+     "smooth_pct": 1.5972591757774353,
+     "max_speed": 2.4944511162981464
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 12.420833333333333,
+     "lap_best": 5.6875,
+     "smooth_pct": 1.3112621247768401,
+     "max_speed": 2.9263648471193004
+    }
+   },
+   "PPO fine-tune s1": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 9.822916666666666,
+     "lap_best": 4.833333333333333,
+     "smooth_pct": 1.9198692917823792,
+     "max_speed": 2.23608523138328
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 12.020833333333332,
+     "lap_best": 5.791666666666667,
+     "smooth_pct": 1.6110357463359832,
+     "max_speed": 2.687346865010982
+    }
+   },
+   "PPO fine-tune s2": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 9.472916666666666,
+     "lap_best": 4.645833333333333,
+     "smooth_pct": 2.5436858773231505,
+     "max_speed": 2.282785018078074
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 12.462499999999999,
+     "lap_best": 6.166666666666667,
+     "smooth_pct": 2.0868210554122926,
+     "max_speed": 2.658547461499925
+    }
+   },
+   "PPO from scratch s0": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 0.8,
+     "crash_rate": 0.2,
+     "race_time": 22.51953125,
+     "lap_best": 10.979166666666666,
+     "smooth_pct": 2.6453723549842834,
+     "max_speed": 1.9667877598568362
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 0.0,
+     "crash_rate": 0.25,
+     "race_time": null,
+     "lap_best": null,
+     "smooth_pct": 2.515104281902313,
+     "max_speed": 3.3590187665439477
+    }
+   },
+   "PPO from scratch s1": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 0.0,
+     "crash_rate": 0.45,
+     "race_time": null,
+     "lap_best": 14.333333333333334,
+     "smooth_pct": 3.0660688161849974,
+     "max_speed": 2.4367960695345077
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 0.0,
+     "crash_rate": 0.9,
+     "race_time": null,
+     "lap_best": 12.9375,
+     "smooth_pct": 2.3395832777023315,
+     "max_speed": 3.05489525275197
+    }
+   },
+   "PPO from scratch s2": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 0.0,
+     "crash_rate": 0.0,
+     "race_time": null,
+     "lap_best": null,
+     "smooth_pct": 0.3590941712260246,
+     "max_speed": 1.4167622801179336
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 0.0,
+     "crash_rate": 1.0,
+     "race_time": null,
+     "lap_best": null,
+     "smooth_pct": 0.34692331254482267,
+     "max_speed": 1.2393393144202722
+    }
+   },
+   "PID racer": {
+    "circle": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 9.575,
+     "lap_best": 4.25,
+     "smooth_pct": 7.003051805496216,
+     "max_speed": 2.5188683557596745
+    },
+    "figure8": {
+     "n": 20,
+     "finish_rate": 1.0,
+     "crash_rate": 0.0,
+     "race_time": 12.019791666666668,
+     "lap_best": 5.729166666666666,
+     "smooth_pct": 6.790542960166931,
+     "max_speed": 2.836880622375778
+    }
+   }
+  },
+  "eval_dr": {
+   "PPO fine-tune s0": {
+    "circle": {
+     "n": 10,
+     "finish_rate": 0.2,
+     "crash_rate": 0.7,
+     "race_time": 10.177083333333334,
+     "lap_best": 4.854166666666667,
+     "smooth_pct": 2.2357149600982664,
+     "max_speed": 2.8835898184687383
+    },
+    "figure8": {
+     "n": 10,
+     "finish_rate": 0.0,
+     "crash_rate": 1.0,
+     "race_time": null,
+     "lap_best": 5.708333333333333,
+     "smooth_pct": 1.7514325737953187,
+     "max_speed": 3.096628372071515
+    }
+   },
+   "PPO fine-tune s1": {
+    "circle": {
+     "n": 10,
+     "finish_rate": 0.7,
+     "crash_rate": 0.3,
+     "race_time": 9.910714285714286,
+     "lap_best": 4.479166666666667,
+     "smooth_pct": 2.2451912641525267,
+     "max_speed": 3.395548985566145
+    },
+    "figure8": {
+     "n": 10,
+     "finish_rate": 0.6,
+     "crash_rate": 0.4,
+     "race_time": 11.892361111111112,
+     "lap_best": 5.604166666666667,
+     "smooth_pct": 1.9632599830627442,
+     "max_speed": 3.3638901400290253
+    }
+   },
+   "PPO fine-tune s2": {
+    "circle": {
+     "n": 10,
+     "finish_rate": 0.5,
+     "crash_rate": 0.5,
+     "race_time": 9.404166666666667,
+     "lap_best": 4.4375,
+     "smooth_pct": 2.6398000478744508,
+     "max_speed": 2.65350230115646
+    },
+    "figure8": {
+     "n": 10,
+     "finish_rate": 0.1,
+     "crash_rate": 0.9,
+     "race_time": 12.354166666666666,
+     "lap_best": 5.9375,
+     "smooth_pct": 2.5496881723403932,
+     "max_speed": 3.220636723904955
+    }
+   },
+   "PID racer": {
+    "circle": {
+     "n": 10,
+     "finish_rate": 0.4,
+     "crash_rate": 0.6,
+     "race_time": 9.614583333333334,
+     "lap_best": 4.145833333333333,
+     "smooth_pct": 5.432110834121704,
+     "max_speed": 3.7797225644286168
+    },
+    "figure8": {
+     "n": 10,
+     "finish_rate": 0.1,
+     "crash_rate": 0.9,
+     "race_time": 11.916666666666666,
+     "lap_best": 5.729166666666666,
+     "smooth_pct": 5.222358894348145,
+     "max_speed": 3.50970948223305
+    }
+   }
+  }
  },
  "smooth": {
   "select": {

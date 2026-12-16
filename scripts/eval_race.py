@@ -16,7 +16,8 @@ Without ``--select`` it saves the seed-``seed0`` trajectory of each controller a
 track to ``results/trajectories/race_<controller>_<track>.npz``, writes
 ``results/race_eval.json`` and the markdown table ``docs/figures/race_results.md``.
 
-With ``--select`` it ranks checkpoints (finish rate first, then mean race time)
+With ``--select`` it ranks checkpoints (finish rate first, then mean race time, then
+gates passed)
 and, with ``--curve``, stores (steps, finish rate, return, race time) per
 checkpoint for the learning-curve figure.
 """
@@ -156,6 +157,11 @@ def evaluate(specs, tracks, seeds, laps, jitter, dr, workers, save_dir=None):
     return res, raw
 
 
+def rank_key(row: dict) -> tuple:
+    """Checkpoint ranking: finish rate, then mean race time, then (no finishes anywhere) gates passed."""
+    return -row["finish_rate"], row["race_time"] if row["race_time"] else 1e9, -row.get("gate_frac", 0.0)
+
+
 def step_of(path: str) -> int:
     m = re.search(r"model_(\d+)_steps", path)
     return int(m.group(1)) if m else -1
@@ -203,7 +209,7 @@ def main(argv=None):
             r = rows[-1]
             print(f"{p}: finish {fin:.2f} crash {r['crash_rate']:.2f} gates {r['gate_frac']:.2f} "
                   f"race {fmt(r['race_time'])} s return {r['return']:.1f} smooth {r['smooth_pct']:.2f}", flush=True)
-        best = sorted(rows, key=lambda r: (-r["finish_rate"], r["race_time"] if r["race_time"] else 1e9))[0]
+        best = sorted(rows, key=rank_key)[0]
         print(f"\nbest: {best['path']}")
         if args.curve:
             Path(args.curve).parent.mkdir(parents=True, exist_ok=True)
