@@ -10,7 +10,7 @@ Everything is simulated in [gym-pybullet-drones](https://github.com/utiasDSL/gym
 [Stable-Baselines3](https://github.com/DLR-RM/stable-baselines3) and exported to ONNX for
 on-device inference.
 
-> **Status:** Phase 1 done (hover + waypoints, PID baseline, robustness sweep, visualiser). Next: gate racing.
+> **Status:** Phases 1 and 3 done: hover + waypoints, PID baseline, visualiser, and a robust policy trained with domain randomisation. Next: gate racing.
 
 <p align="center"><img src="docs/media/hover_demo.gif" width="480" alt="PPO policy taking off and holding a hover target in PyBullet"></p>
 
@@ -33,11 +33,13 @@ reinforcement-learning-project/
 │   │   ├── hover_env.py        # hover task (target-relative obs, shaped reward)
 │   │   └── waypoint_env.py     # waypoint course built on HoverEnv (same obs)
 │   ├── baselines/pid.py        # PID baseline wrapping gym-pybullet-drones' DSLPIDControl
-│   ├── randomization.py        # mass, wind/gusts and motor-delay perturbations (any HoverEnv subclass)
+│   ├── randomization.py        # mass, wind/gusts, motor lag/delay, thrust spread, sensor noise
+│   ├── envs/robust_env.py      # RobustHoverEnv / RobustWaypointEnv: ±25% authority, 48 Hz, error integral
 │   ├── rollout.py              # controller protocol, episode rollout, trajectory format, metrics
 │   └── viz.py                  # shared helpers for the visualisers
 ├── scripts/
 │   ├── train_hover.py / train_waypoint.py     # PPO training (waypoint can fine-tune from hover)
+│   ├── train_robust.py         # domain-randomised training with a curriculum
 │   ├── eval_hover.py / eval_waypoint.py       # evaluation
 │   ├── compare_pid.py / robustness.py         # PPO vs PID, mass/wind sweep
 │   ├── record.py               # roll out controllers -> trajectory .npz
@@ -45,7 +47,7 @@ reinforcement-learning-project/
 │   ├── render_video.py         # headless GIF/MP4 rendering
 │   └── export_viewer.py        # trajectories -> interactive 3D web viewer
 ├── viewer/                     # three.js flight viewer (vendored, no CDN)
-├── models/                     # trained policies: hover_ppo, waypoint_ppo, waypoint_scratch_ppo
+├── models/                     # hover_ppo, hover_robust_ppo (+ no-integral ablation), waypoint_ppo, waypoint_scratch_ppo
 ├── docs/figures, docs/media    # plots and demo GIF used in this README
 ├── tests/                      # pytest suite
 └── results/                    # training runs, logs, trajectories (git-ignored)
@@ -159,12 +161,66 @@ start: it completes courses from the first evaluation, while the from-scratch ru
 complete any. The from-scratch policy ends up slightly more reliable but slower. Single training seed each,
 so treat the gap as indicative.
 
+## Phase 3: robust hover
+
+The Phase 1 sweep exposed three problems: the ±5% RPM action range can't hold altitude beyond ±10% mass,
+the policy has no integral action so wind pushes it off target, and the motor-delay model (whole 33 ms
+control steps) was too coarse to tell controllers apart. `RobustHoverEnv` fixes each:
+
+- **±25% RPM authority** (0.56–1.56× hover thrust, still inside the Crazyflie's max RPM) and **48 Hz** control.
+- **Error-integral observation**: a leaky (4 s), clipped integral of position error, so the policy can learn to cancel steady forces.
+- **Physics-rate motor model** (240 Hz): first-order rotor lag and pure delay, plus per-motor thrust spread and sensor noise.
+- **Domain randomisation with a curriculum**: mass 0.8–1.2×, wind 0–1.5 m/s² plus gusts, motor lag 0–50 ms,
+  delay 0–17 ms. The policy is never told the sampled values. 4M steps, plus an otherwise identical run without the integral as an ablation.
+
+![Robust training curve](docs/figures/robust_training_curve.png)
+
+### Mass × wind (28 cells, 10 seeds each)
+
+![Phase 3 robustness sweep](docs/figures/robustness_phase3.png)
+
+| Controller | Crash rate | Mean error | Worst cell |
+|---|---|---|---|
+| PPO nominal (±5%) | 61% | 16.6 cm* | 33 cm |
+| **PPO robust** (±25%, integral) | **0%** | **4.1 cm** | **8.0 cm** |
+| PPO robust, no integral | 0% | 9.6 cm | 18.5 cm |
+| PID ±5% | 79% | 5.0 cm* | 11.7 cm |
+| PID ±25% (same authority as robust PPO) | 0% | 6.1 cm | 21.2 cm |
+| PID, full motor authority | 2.5% | 3.4 cm | 5.7 cm |
+
+\* averaged over surviving episodes only.
+
+At nominal mass, the robust policy's error barely moves with wind (2.7 → 3.7 cm from 0 to 1.5 m/s²), while
+the nominal policy's grows from 0.3 to 23.9 cm. The ablation shows the split: **randomisation makes the policy
+survive, the error integral is what removes the wind-driven offset.**
+
+### Motor lag and delay
+
+![Motor dynamics sweep](docs/figures/robustness_phase3_motor.png)
+
+The robust policy never crashed from 0–50 ms rotor lag or 0–33 ms delay, which is beyond its 17 ms training
+range. The nominal policy and the clipped PID start failing at 20–30 ms of lag, and so does the full-authority PID:
+more motor authority alone doesn't buy robustness.
+
+### The cost of robustness
+
+On a perfect nominal hover the robust policy is less precise (2.75 cm vs 0.32 cm, settle 2.5 s vs 1.4 s) and its motor
+commands are much rougher. With a realistic 20–30 ms motor lag, the conditions it trained on, its error drops to 1.0 cm.
+Before running it on real hardware it needs a stronger smoothness penalty or an action filter.
+One training seed per configuration, so treat exact numbers as indicative.
+Design notes, full tables and caveats: [docs/phase3_notes.md](docs/phase3_notes.md).
+
+Train it yourself: `python scripts/train_robust.py --subproc` (add `--no-integral` for the ablation);
+sweep: `python scripts/robustness.py --preset phase3`.
+
 ## Visualise flights
 
 ```bash
 # 1. record trajectories (PPO and PID, hover or waypoint course)
 python scripts/record.py --model "PPO=models/hover_ppo.zip" --pid --seeds 0-2
 python scripts/record.py --env waypoint --model "PPO=models/waypoint_scratch_ppo.zip" --pid --seeds 47
+#    hard case: 1.1x mass + 1.0 m/s^2 wind, nominal vs robust PPO vs PID (the viewer draws the wind arrow)
+python scripts/record.py --model "PPO nominal=models/hover_ppo.zip" --robust-model "PPO robust=models/hover_robust_ppo.zip" --pid-robust --mass 1.1 --wind 1.0 --seeds 0 --episode-len 15 --prefix windy
 
 # 2a. interactive 3D viewer: one self-contained HTML file, opens by double-click
 python scripts/export_viewer.py results/trajectories/hover_ppo_seed0.npz results/trajectories/hover_pid_seed0.npz --title "PPO vs PID" --standalone
