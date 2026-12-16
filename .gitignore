@@ -16,3 +16,4 @@ tb_logs/
 *.onnx
 *.mp4
 *.gif
+!models/*.zip
