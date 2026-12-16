@@ -417,7 +417,8 @@ def main() -> None:
         jobs += [(c, 1.0, 0.0, 0, seeds, L, t, 0) for c in controllers for t in MOTOR_TAUS_MS if t > 0]
         jobs += [(c, 1.0, 0.0, 0, seeds, L, 0, d) for c in controllers for d in MOTOR_DELAYS_PHYS if d > 0]
 
-    stem = {"phase1": "robustness", "phase3": "robustness_phase3", "phase3b": "robustness_phase3b"}[args.preset] + args.tag
+    stem = {"phase1": "robustness", "phase3": "robustness_phase3", "phase3b": "robustness_phase3b"}[args.preset]
+    stem += args.tag
     smooth = args.preset == "phase3b"
     if args.from_json:
         results = [r for f in args.from_json for r in json.loads(Path(f).read_text())]

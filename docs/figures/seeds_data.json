@@ -487,5 +487,78 @@
    }
   }
  },
- "waypoint": null
+ "waypoint": {
+  "ft_s0": {
+   "episodes": 50,
+   "waypoints_reached": 188,
+   "waypoints_total": 224,
+   "reach_rate": 0.8392857142857143,
+   "completion_rate": 0.7,
+   "mean_completion_time_s": 8.007619047619047,
+   "crash_rate": 0.3
+  },
+  "ft_s1": {
+   "episodes": 50,
+   "waypoints_reached": 108,
+   "waypoints_total": 224,
+   "reach_rate": 0.48214285714285715,
+   "completion_rate": 0.3,
+   "mean_completion_time_s": 6.977777777777778,
+   "crash_rate": 0.7
+  },
+  "ft_s2": {
+   "episodes": 50,
+   "waypoints_reached": 185,
+   "waypoints_total": 224,
+   "reach_rate": 0.8258928571428571,
+   "completion_rate": 0.68,
+   "mean_completion_time_s": 8.232352941176472,
+   "crash_rate": 0.32
+  },
+  "scratch_s0": {
+   "episodes": 50,
+   "waypoints_reached": 224,
+   "waypoints_total": 224,
+   "reach_rate": 1.0,
+   "completion_rate": 1.0,
+   "mean_completion_time_s": 10.32,
+   "crash_rate": 0.0
+  },
+  "scratch_s1": {
+   "episodes": 50,
+   "waypoints_reached": 220,
+   "waypoints_total": 224,
+   "reach_rate": 0.9821428571428571,
+   "completion_rate": 0.98,
+   "mean_completion_time_s": 9.920408163265305,
+   "crash_rate": 0.02
+  },
+  "scratch_s2": {
+   "episodes": 50,
+   "waypoints_reached": 211,
+   "waypoints_total": 224,
+   "reach_rate": 0.9419642857142857,
+   "completion_rate": 0.92,
+   "mean_completion_time_s": 9.821014492753624,
+   "crash_rate": 0.08
+  },
+  "committed_ft": {
+   "episodes": 50,
+   "waypoints_reached": 207,
+   "waypoints_total": 224,
+   "reach_rate": 0.9241071428571429,
+   "completion_rate": 0.9,
+   "mean_completion_time_s": 8.52888888888889,
+   "crash_rate": 0.1
+  },
+  "committed_scratch": {
+   "episodes": 50,
+   "waypoints_reached": 215,
+   "waypoints_total": 224,
+   "reach_rate": 0.9598214285714286,
+   "completion_rate": 0.94,
+   "mean_completion_time_s": 10.882978723404255,
+   "crash_rate": 0.06
+  }
+ }
 }

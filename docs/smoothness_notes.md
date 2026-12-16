@@ -179,6 +179,40 @@ and `figures/robustness_phase3b_motor.png`)
 * **The 33 ms delay is the first sign of a limit.** It is twice the training maximum, and smoothness rises from
   0.13% to 1.1% per step: the loop starts to ring, though it is still 10× smoother than the robust policy there.
 
+### Multi-seed check (training seeds 0, 1, 2)
+
+Two more from-scratch runs (`train_robust.py --smooth --seed {1,2} --checkpoint-freq 250000`, full 4M steps, same
+settings) were selected exactly like seed 0: every checkpoint from 2.0M to 4.0M plus EvalCallback's best on the same
+80 randomised + 10 nominal episodes, ranked by DR crashes then score. Picks: seed 1 at 2.25M, seed 2 at 4.0M
+(`models/hover_smooth_ppo_s{1,2}.zip`). The grid uses the same 28 cells × 10 seeds plus the motor sweep; the
+nominal rows the same 20 `compare_pid.py` seeds. Full tables: [figures/seeds_summary.md](figures/seeds_summary.md).
+
+| Training seed | DR crashes (80) | Grid crashes | Grid mean error | Worst cell | Grid smoothness | Calm-air error | Settle | Calm-air smoothness |
+|---|---|---|---|---|---|---|---|---|
+| 0 (committed, 3.75M) | 2 | 0% | 1.58 cm | 2.87 cm | 0.10 % | 0.75 cm | 1.36 s | 0.10 % |
+| 1 (2.25M) | 3 | 0% | 1.48 | 2.70 | 0.16 | 0.60 | 1.52 | 0.31 |
+| 2 (4.0M) | 1 | 0% | 1.92 | 3.52 | 0.23 | 0.76 | 1.02 | 0.56 |
+| **mean ± std** | 2.0 ± 1.0 | **0%** | **1.66 ± 0.23** | 3.03 ± 0.43 | 0.16 ± 0.06 | 0.70 ± 0.09 | 1.30 ± 0.26 | 0.32 ± 0.23 |
+| PPO robust (1 seed) | 2 | 0% | 4.12 | 8.02 | 19.3 | 2.75 | 2.53 | 20.4 |
+| PID ±25% | – | 0% | 6.09 | 21.2 | 8.3 | 1.61 | 2.94 | 8.1 |
+
+* **Robustness and accuracy hold for every seed.** No seed crashes anywhere in the grid or the motor sweep
+  (0–50 ms lag, 0–33 ms delay), and every seed's grid error (1.5–1.9 cm) is less than half the robust policy's
+  (4.1 cm). Calm-air error is 0.60–0.76 cm: 3.6–4.6× better than the robust policy and 2.1–2.7× better than the
+  ±25% PID.
+* **The smoothness factor is seed-dependent.** Seed 0 is the smoothest of the three. On the calm hover the
+  three seeds move the motors by 0.10 / 0.31 / 0.56% per step, so they are **36–200× smoother than the robust
+  policy** (seed 0 alone: 200×) and 14–80× smoother than the ±25% PID. All three are still smoother than
+  every fine-tuned variant (≥ 4%), so "from scratch beats fine-tuning on smoothness" holds, at **7–90×** rather
+  than 10–90×.
+* **Late checkpoints are not reliably better.** Seed 1's best checkpoint is at 2.25M; seed 2's final (4.0M) one
+  won. The crash count per 80 episodes moves by up to 3 between neighbouring checkpoints, so checkpoint
+  selection on a large evaluation set remains necessary.
+* **The light-drone and wind trends repeat.** At 0.8× mass the error is 1.2–3.5 cm across seeds; at nominal mass
+  it grows from 0.6–0.8 cm (no wind) to 2.1–2.5 cm at 1.5 m/s².
+
+![hover over seeds](figures/hover_seeds_summary.png)
+
 ## Recommendation for the next phase (gate racing)
 
 Start from **`models/hover_smooth_ppo.zip`**.
@@ -195,9 +229,9 @@ Start from **`models/hover_smooth_ppo.zip`**.
 
 ## Caveats
 
-* **One training seed per variant.** The scratch-vs-fine-tune gap (0.1% vs 9% smoothness) is far larger than
-  anything seed noise would plausibly produce. Differences of ±0.3 cm or a few crashes per 80 episodes are not
-  meaningful.
+* **Three training seeds for the from-scratch policy, one for the others.** The scratch policy's numbers above
+  now come with their seed spread (multi-seed check). The fine-tune variants and the Phase 3 robust policy are
+  still single runs. Differences of ±0.3 cm or a few crashes per 80 episodes are within seed noise.
 * **Crashes in the training distribution are not zero.** 2/80 episodes crashed (2.5%), the same as the Phase 3
   robust policy on these seeds (2/80).
   * Every crash over all candidates is in the compound worst corner: 17 ms delay plus 30–50 ms lag,

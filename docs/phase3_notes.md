@@ -198,8 +198,12 @@ The viewer draws the wind as an arrow labelled with its strength and the mass sc
 
 ## Caveats
 
-* **Single training seed per configuration.** The ablation gap is large and consistent across cells,
-  but the exact numbers would move with more seeds.
+* **Single training seed for the robust policy and the ablation.** The ablation gap is large and consistent
+  across cells, but the exact numbers would move with more seeds. The *nominal* PPO reference now has three
+  training seeds ([figures/seeds_summary.md](figures/seeds_summary.md)): calm-air error 0.32 / 0.49 / 0.34 cm
+  (0.38 ± 0.09) and settle 1.41–1.45 s, so its role as the precise-but-fragile baseline holds; its Phase 3 sweep
+  rows are still seed 0 only. The smoothness-shaped successor was also re-run on three seeds (see
+  [smoothness_notes.md](smoothness_notes.md)).
 * **The robust policy is rough.** Its action smoothness is ~4 units per step (about 20% RPM per step), which is
   ~130× the nominal policy and 2.5× the ±25% PID.
   * Causes: the 5×-wider action unit weakens the smoothness penalty in RPM terms, and it learned

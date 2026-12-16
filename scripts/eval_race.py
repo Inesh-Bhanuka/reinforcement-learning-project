@@ -16,10 +16,10 @@ Without ``--select`` it saves the seed-``seed0`` trajectory of each controller a
 track to ``results/trajectories/race_<controller>_<track>.npz``, writes
 ``results/race_eval.json`` and the markdown table ``docs/figures/race_results.md``.
 
-With ``--select`` it ranks checkpoints (finish rate first, then mean race time, then
-gates passed)
-and, with ``--curve``, stores (steps, finish rate, return, race time) per
-checkpoint for the learning-curve figure.
+With ``--select`` it ranks checkpoints (finish rate first, then mean race time,
+then gates passed) and, with ``--curve``, stores (steps, finish rate, return,
+race time) per checkpoint for the learning-curve figure. ``--models`` adds more
+PPO racers (e.g. other training seeds) to a normal evaluation.
 """
 
 from __future__ import annotations

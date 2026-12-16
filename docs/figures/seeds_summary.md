@@ -101,3 +101,20 @@ PID ±25% on the nominal hover (20 seeds): error 1.61 cm, settle 2.94 s, smoothn
 | **PPO mean ± std** | 3 seeds | 0.0 ± 0.0 | 1.43 ± 0.02 | 0.38 ± 0.09 | 9.4 ± 0.8 | 0.637 ± 0.488 |
 | PID ±5% | – | 0/20 | 3.01 | 1.76 | 5.2 | 4.599 |
 | PID full | – | 1/20 | 0.94 | 1.98 | 27.2 | 7.805 |
+
+## Waypoints: fine-tune from hover vs from scratch (`train_waypoint.py`, 1M steps, `best_model.zip`)
+
+`eval_waypoint.py --seeds 50` (50 courses, same courses for every policy). All six runs use one reconstructed recipe (fine-tune: `--init-from models/hover_ppo.zip --lr 3e-4 --reset-critic --init-log-std -1.6`; scratch: defaults; `--torch-threads 1`). The original commands were not recorded and the seed-0 re-runs do not reproduce the committed models (last two rows), so compare the re-runs with each other, not with the committed models.
+
+| Policy | Training seed | Waypoints reached | Courses completed | Time to finish [s] | Crash rate |
+|---|---|---|---|---|---|
+| Fine-tuned from hover | 0 | 83.9% | 70% | 8.0 | 30% |
+| Fine-tuned from hover | 1 | 48.2% | 30% | 7.0 | 70% |
+| Fine-tuned from hover | 2 | 82.6% | 68% | 8.2 | 32% |
+| **Fine-tuned from hover, mean ± std** | 3 seeds | 71.6 ± 20.2% | 56 ± 23% | 7.7 ± 0.7 | 44 ± 23% |
+| From scratch | 0 | 100.0% | 100% | 10.3 | 0% |
+| From scratch | 1 | 98.2% | 98% | 9.9 | 2% |
+| From scratch | 2 | 94.2% | 92% | 9.8 | 8% |
+| **From scratch, mean ± std** | 3 seeds | 97.5 ± 3.0% | 97 ± 4% | 10.0 ± 0.3 | 3 ± 4% |
+| committed model (ft) | 0 | 92.4% | 90% | 8.5 | 10% |
+| committed model (scratch) | 0 | 96.0% | 94% | 10.9 | 6% |

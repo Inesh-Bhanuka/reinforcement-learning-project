@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
-    "aggregate_seeds", Path(__file__).resolve().parent.parent / "scripts" / "aggregate_seeds.py")
+    "aggregate_seeds", Path(__file__).resolve().parent.parent / "scripts" / "aggregate_seeds.py"
+)
 agg = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(agg)
 
