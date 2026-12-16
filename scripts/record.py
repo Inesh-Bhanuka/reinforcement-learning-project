@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument(
         "--pid-robust", action="store_true", help="also roll out the PID clipped to the robust env's +/-25%% authority"
     )
-    p.add_argument("--env", choices=["hover", "waypoint", "race"], default="hover")
+    p.add_argument("--env", choices=["hover", "waypoint", "race"], default="hover", help="task to fly")
     p.add_argument("--track", default="circle", help="--env race: track name (circle, figure8)")
     p.add_argument("--laps", type=int, default=2, help="--env race: number of laps")
     p.add_argument("--seeds", nargs="+", default=["0"], help="e.g. 0 1 2, 0,1,2 or 0-4")

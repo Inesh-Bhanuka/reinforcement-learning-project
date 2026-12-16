@@ -181,9 +181,9 @@ def step_of(path: str) -> int:
     return int(m.group(1)) if m else -1
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--ppo", default=str(ROOT / "models/race_ppo.zip"))
+    ap.add_argument("--ppo", default=str(ROOT / "models/race_ppo.zip"), help="PPO racer to evaluate")
     ap.add_argument("--ppo-scratch", default=None, help="also evaluate the from-scratch racer")
     ap.add_argument("--hover", default=str(ROOT / "models/hover_smooth_ppo.zip"), help="'' to skip zero-shot")
     ap.add_argument(
@@ -193,19 +193,23 @@ def main(argv=None):
         metavar="LABEL=PATH",
         help="more PPO racers to evaluate (e.g. other training seeds)",
     )
-    ap.add_argument("--no-pid", action="store_true")
-    ap.add_argument("--tracks", nargs="+", default=["circle", "figure8"])
-    ap.add_argument("--laps", type=int, default=2)
-    ap.add_argument("--episodes", type=int, default=20)
-    ap.add_argument("--seed0", type=int, default=0)
+    ap.add_argument("--no-pid", action="store_true", help="skip the PID racer")
+    ap.add_argument("--tracks", nargs="+", default=["circle", "figure8"], help="tracks to race on (circle, figure8)")
+    ap.add_argument("--laps", type=int, default=2, help="laps per race")
+    ap.add_argument("--episodes", type=int, default=20, help="races per controller and track")
+    ap.add_argument("--seed0", type=int, default=0, help="first episode seed")
     ap.add_argument("--jitter", action="store_true", help="gate jitter as at the end of training")
     ap.add_argument("--dr", action="store_true", help="mild perturbation (RACE_DR)")
-    ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--workers", type=int, default=1, help="parallel worker processes")
     ap.add_argument("--select", nargs="+", default=None, help="rank these checkpoints instead")
     ap.add_argument("--curve", default=None, help="with --select: write per-checkpoint results to this JSON")
-    ap.add_argument("--out-json", default=str(ROOT / "results/race_eval.json"))
-    ap.add_argument("--out-md", default=str(ROOT / "docs/figures/race_results.md"))
-    ap.add_argument("--no-save", action="store_true")
+    ap.add_argument(
+        "--out-json", default=str(ROOT / "results/race_eval.json"), help="where to write the full results (JSON)"
+    )
+    ap.add_argument(
+        "--out-md", default=str(ROOT / "docs/figures/race_results.md"), help="where to write the markdown table"
+    )
+    ap.add_argument("--no-save", action="store_true", help="do not save trajectories")
     args = ap.parse_args(argv)
     seeds = list(range(args.seed0, args.seed0 + args.episodes))
 

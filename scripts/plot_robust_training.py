@@ -20,28 +20,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
+from quadrl.plotting import TEXT, TEXT2, style_axes, use_style
+
 COLORS = {"PPO robust": "#f47230", "PPO robust, no integral": "#999999"}
 
 
-def style_axes(ax) -> None:
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#bbbbbb")
-    ax.tick_params(colors=TEXT2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(TEXT)
-    ax.yaxis.label.set_color(TEXT)
-
-
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="append", required=True, help="LABEL=RUN_DIR (has evaluations.npz)")
-    ap.add_argument("--out", type=Path, default=Path("docs/figures/robust_training_curve.png"))
+    ap.add_argument("--out", type=Path, default=Path("docs/figures/robust_training_curve.png"), help="output figure")
     ap.add_argument("--smooth", type=int, default=5, help="moving-average window (eval points)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
+    use_style()
     fig, (ax_r, ax_s) = plt.subplots(1, 2, figsize=(11, 4.2))
     for spec in args.run:
         label, run = spec.split("=", 1)

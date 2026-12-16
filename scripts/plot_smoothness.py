@@ -25,9 +25,9 @@ from matplotlib.lines import Line2D
 
 from quadrl.baselines import PIDController, full_authority
 from quadrl.envs import HoverEnv, RobustHoverEnv
+from quadrl.plotting import GRID, TEXT, TEXT2, style_axes, use_style
 from quadrl.rollout import PPOController, run_episode, tracking_metrics
 
-TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 COLORS = {
     "PPO nominal": "#257de0",
     "PPO robust": "#f47230",
@@ -38,28 +38,22 @@ COLORS = {
 TRACED = ["PPO nominal", "PPO robust", "PPO smooth", "PID ±25%"]
 
 
-def style_axes(ax) -> None:
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#bbbbbb")
-    ax.tick_params(colors=TEXT2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(TEXT)
-    ax.yaxis.label.set_color(TEXT)
-
-
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--nominal-model", default="models/hover_ppo.zip")
-    ap.add_argument("--robust-model", default="models/hover_robust_ppo.zip")
-    ap.add_argument("--smooth-model", default="models/hover_smooth_ppo.zip")
-    ap.add_argument("--sweep-json", default="results/robustness_phase3b.json")
-    ap.add_argument("--seeds", type=int, default=20)
-    ap.add_argument("--trace-seed", type=int, default=0)
-    ap.add_argument("--trace-sec", type=float, default=6.0)
-    ap.add_argument("--episode-len", type=float, default=15.0)
-    ap.add_argument("--out", default="docs/figures/smoothness_comparison.png")
-    args = ap.parse_args()
+    ap.add_argument("--nominal-model", default="models/hover_ppo.zip", help="nominal PPO hover policy")
+    ap.add_argument("--robust-model", default="models/hover_robust_ppo.zip", help="robust PPO hover policy")
+    ap.add_argument("--smooth-model", default="models/hover_smooth_ppo.zip", help="smoothness-shaped PPO hover policy")
+    ap.add_argument(
+        "--sweep-json",
+        default="results/robustness_phase3b.json",
+        help="phase3b sweep results (robustness.py --preset phase3b)",
+    )
+    ap.add_argument("--seeds", type=int, default=20, help="nominal hover episodes per controller")
+    ap.add_argument("--trace-seed", type=int, default=0, help="seed of the episode shown in the motor-command traces")
+    ap.add_argument("--trace-sec", type=float, default=6.0, help="seconds of motor commands to show")
+    ap.add_argument("--episode-len", type=float, default=15.0, help="episode length [s]")
+    ap.add_argument("--out", default="docs/figures/smoothness_comparison.png", help="output figure")
+    args = ap.parse_args(argv)
 
     specs = {
         "PPO nominal": (HoverEnv, lambda: PPOController(args.nominal_model, name="PPO nominal")),
@@ -103,7 +97,7 @@ def main() -> None:
                     np.mean([r["crash_rate"] for r in cells]),
                 )
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
+    use_style()
     fig = plt.figure(figsize=(13, 7.2))
     gs = fig.add_gridspec(len(TRACED), 2, width_ratios=[1.45, 1], hspace=0.35, wspace=0.22)
     lim = max(np.abs(traces[n][1][:, 0]).max() for n in TRACED) * 1.08

@@ -31,14 +31,14 @@ existing policy instead of starting from scratch:
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 import time
 from pathlib import Path
 
-# See train_hover.py: one OpenBLAS thread per process on Windows, set before NumPy loads.
-if sys.platform == "win32":
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# Must run before NumPy is imported: one OpenBLAS thread per process on Windows
+# (keeps --subproc workers small; see quadrl/_platform.py).
+from quadrl._platform import limit_blas_threads
+
+limit_blas_threads()
 
 import torch
 from stable_baselines3 import PPO
@@ -118,13 +118,13 @@ def smooth_weights_from_args(args) -> SmoothWeights | None:
     return SmoothWeights(**{k: (getattr(SMOOTH_PRESET, k) if v is None else v) for k, v in over.items()})
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--timesteps", type=int, default=4_000_000)
-    p.add_argument("--n-envs", type=int, default=8)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--timesteps", type=int, default=4_000_000, help="total environment steps")
+    p.add_argument("--n-envs", type=int, default=8, help="parallel training environments")
+    p.add_argument("--seed", type=int, default=0, help="random seed (envs, policy initialisation)")
     p.add_argument("--subproc", action="store_true", help="run envs in subprocesses (faster on multi-core)")
-    p.add_argument("--out", type=Path, default=Path("results"))
+    p.add_argument("--out", type=Path, default=Path("results"), help="output directory")
     p.add_argument("--name", default="hover_robust_ppo", help="run directory prefix")
     p.add_argument("--device", default="cpu", help="PPO with an MLP is usually fastest on CPU")
     p.add_argument("--no-integral", action="store_true", help="ablation: drop the error-integral observation")
@@ -138,9 +138,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--curriculum-start", type=float, default=0.3, help="initial fraction of the full ranges")
     p.add_argument("--eval-freq", type=int, default=50_000, help="evaluate every N total steps")
     p.add_argument("--rollout-size", type=int, default=4096, help="samples per PPO update (all envs together)")
-    p.add_argument("--batch-size", type=int, default=512)
-    p.add_argument("--torch-threads", type=int, default=1)
-    p.add_argument("--learning-rate", type=float, default=3e-4)
+    p.add_argument("--batch-size", type=int, default=512, help="PPO minibatch size")
+    p.add_argument("--torch-threads", type=int, default=1, help="torch.set_num_threads")
+    p.add_argument("--learning-rate", type=float, default=3e-4, help="Adam learning rate")
     p.add_argument("--checkpoint-freq", type=int, default=0, help="save a checkpoint every N total steps (0 = off)")
     p.add_argument("--init-model", type=Path, default=None, help="fine-tune this saved PPO policy instead of a new one")
     g = p.add_argument_group("smoothness shaping")
@@ -176,7 +176,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv=None) -> Path:
+def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
     torch.set_num_threads(args.torch_threads)
     run_dir = args.out / f"{args.name}_{time.strftime('%Y%m%d-%H%M%S')}"

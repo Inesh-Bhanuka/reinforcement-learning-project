@@ -69,6 +69,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 from quadrl.baselines import FullAuthorityHoverEnv, PIDController, full_authority
 from quadrl.envs import HoverEnv, RobustHoverEnv
+from quadrl.plotting import TEXT, TEXT2, style_axes, use_style
 from quadrl.randomization import RandomizationConfig, randomized
 from quadrl.rollout import PPOController, run_episode, tracking_metrics
 
@@ -78,7 +79,6 @@ DELAYS = [0, 1, 2, 3]  # Phase 1: control steps (33 ms each)
 MOTOR_TAUS_MS = [0, 10, 20, 30, 50]  # Phase 3: first-order motor lag
 MOTOR_DELAYS_PHYS = [0, 1, 2, 4, 8]  # Phase 3: pure delay in physics steps (1/240 s)
 
-TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 # Sequential single-hue blue ramp (light -> dark).
 BLUES = LinearSegmentedColormap.from_list(
     "blues", ["#eef5fe", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
@@ -349,7 +349,7 @@ def heatmap(ax, g, vmax, fmt, title):
 
 
 def heatmap_figure(sweep, controllers, n_seeds, path, err_vmax=None, smooth: bool = False):
-    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
+    use_style()
     n = len(controllers)
     nrows = 3 if smooth else 2
     fig, axes = plt.subplots(nrows, n, figsize=(4 * n, 4.5 * nrows), sharex=True, sharey=True, squeeze=False)
@@ -382,18 +382,8 @@ def heatmap_figure(sweep, controllers, n_seeds, path, err_vmax=None, smooth: boo
     plt.close(fig)
 
 
-def style_axes(ax) -> None:
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#bbbbbb")
-    ax.tick_params(colors=TEXT2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(TEXT)
-    ax.yaxis.label.set_color(TEXT)
-
-
 def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False):
-    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
+    use_style()
     nrows = 3 if smooth else 2
     fig, axes = plt.subplots(nrows, 2, figsize=(11, 3.75 * nrows), sharex="col")
     sweeps = [
@@ -473,22 +463,27 @@ def motor_figure(motor_results, controllers, n_seeds, path, smooth: bool = False
     plt.close(fig)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     global _MODEL_PATH, SMOOTH_MODEL  # read by the SPECS factories (inherited by the forked workers)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--preset", choices=list(PRESETS), default="phase1")
+    ap.add_argument(
+        "--preset",
+        choices=list(PRESETS),
+        default="phase1",
+        help="controller set and sweeps (see the description above)",
+    )
     ap.add_argument("--controllers", nargs="+", default=None, help="subset of the preset's controllers")
-    ap.add_argument("--seeds", type=int, default=10)
-    ap.add_argument("--episode-len", type=float, default=15.0)
-    ap.add_argument("--workers", type=int, default=2)
-    ap.add_argument("--out", default="results")
+    ap.add_argument("--seeds", type=int, default=10, help="seeds per grid cell")
+    ap.add_argument("--episode-len", type=float, default=15.0, help="episode length [s]")
+    ap.add_argument("--workers", type=int, default=2, help="parallel worker processes")
+    ap.add_argument("--out", default="results", help="output directory")
     ap.add_argument("--nominal-model", default=None, help=f"policy for 'PPO'/'PPO nominal' (default {_MODEL_PATH})")
     ap.add_argument("--smooth-model", default=None, help=f"policy for 'PPO smooth' (default {SMOOTH_MODEL})")
     ap.add_argument("--tag", default="", help="suffix for the output file names (e.g. _s1 for another training seed)")
     ap.add_argument(
         "--from-json", nargs="+", default=None, help="skip the rollouts: re-plot (and merge) earlier results JSON files"
     )
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     _MODEL_PATH = args.nominal_model or _MODEL_PATH
     SMOOTH_MODEL = args.smooth_model or SMOOTH_MODEL
     out = Path(args.out)

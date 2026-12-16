@@ -68,7 +68,7 @@ def summarise(rows: list[dict]) -> dict:
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument(
         "--model",
@@ -78,11 +78,11 @@ def main() -> None:
         help="model to evaluate (repeatable); default: fine-tuned, from scratch, hover zero-shot",
     )
     p.add_argument("--seeds", type=int, default=20, help="evaluate seeds 0..N-1")
-    p.add_argument("--mode", choices=["reach", "timed"], default="reach")
-    p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"))
-    p.add_argument("--summary", type=Path, default=Path("results/waypoint_eval.json"))
+    p.add_argument("--mode", choices=["reach", "timed"], default="reach", help="waypoint advance rule")
+    p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"), help="trajectory directory")
+    p.add_argument("--summary", type=Path, default=Path("results/waypoint_eval.json"), help="evaluation summary JSON")
     p.add_argument("--gui", action="store_true", help="open the PyBullet viewer")
-    args = p.parse_args()
+    args = p.parse_args(argv)
 
     env = WaypointEnv(mode=args.mode, gui=args.gui)
     summary = {}

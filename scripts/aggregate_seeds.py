@@ -38,13 +38,14 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from eval_race import rank_key
 
+from quadrl.plotting import TEXT, TEXT2, style_axes
+
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "docs/figures"
 TRACKS = ("circle", "figure8")
 SEEDS = (0, 1, 2)
 
 C_FT, C_SCRATCH, C_PID, C_SMOOTH = "#257de0", "#f47230", "#00b894", "#f2a600"
-TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 
 
 # --------------------------------------------------------------------------- statistics
@@ -455,14 +456,6 @@ def waypoint_md(wp: dict) -> list[str]:
 
 
 # --------------------------------------------------------------------------- figures
-def style_axes(ax) -> None:
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#bbbbbb")
-    ax.tick_params(colors=TEXT2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(TEXT)
-    ax.yaxis.label.set_color(TEXT)
 
 
 def fig_race_curve(race: dict, path: Path) -> None:
@@ -633,11 +626,11 @@ def fig_hover(sm: dict | None, h: dict | None, path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- main
-def main(argv=None) -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--raw", type=Path, default=ROOT / "results/seeds")
+    ap.add_argument("--raw", type=Path, default=ROOT / "results/seeds", help="directory with the raw per-seed results")
     ap.add_argument("--from-data", type=Path, default=None, help="redraw from a seeds_data.json instead")
-    ap.add_argument("--out", type=Path, default=FIG)
+    ap.add_argument("--out", type=Path, default=FIG, help="output directory for the tables and figures")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     if args.from_data:

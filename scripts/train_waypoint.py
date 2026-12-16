@@ -14,19 +14,14 @@ Examples
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 import time
 from pathlib import Path
 
-# On Windows, NumPy and SciPy each load their own OpenBLAS, which commits ~30 MB
-# per thread up front: ~1 GB per process on a 16-thread CPU. With --subproc every
-# worker pays that, and once the system's commit limit is hit PyBullet dies with
-# an uncaught C++ exception (seen here as EOFError). The envs do no heavy linear
-# algebra, so one BLAS thread is enough. This must run before NumPy is imported;
-# the workers inherit it. PyTorch's own threading is not affected.
-if sys.platform == "win32":
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# Must run before NumPy is imported: one OpenBLAS thread per process on Windows
+# (keeps --subproc workers small; see quadrl/_platform.py).
+from quadrl._platform import limit_blas_threads
+
+limit_blas_threads()
 
 import torch
 from stable_baselines3 import PPO
@@ -37,11 +32,11 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from quadrl.envs import WaypointEnv
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--timesteps", type=int, default=1_000_000)
-    p.add_argument("--n-envs", type=int, default=8)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--timesteps", type=int, default=1_000_000, help="total environment steps")
+    p.add_argument("--n-envs", type=int, default=8, help="parallel training environments")
+    p.add_argument("--seed", type=int, default=0, help="random seed (envs, policy initialisation)")
     p.add_argument("--subproc", action="store_true", help="run envs in subprocesses (faster on multi-core)")
     p.add_argument(
         "--init-from",
@@ -68,9 +63,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--eval-freq", type=int, default=20_000, help="evaluate every N total steps")
     p.add_argument("--torch-threads", type=int, default=None, help="torch.set_num_threads (default: torch's)")
     p.add_argument("--name", default=None, help="run directory name prefix")
-    p.add_argument("--out", type=Path, default=Path("results"))
+    p.add_argument("--out", type=Path, default=Path("results"), help="output directory")
     p.add_argument("--device", default="cpu", help="PPO with an MLP is usually fastest on CPU")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
 def prepare_finetune(model: PPO, reset_critic: bool, init_log_std: float | None) -> None:
@@ -88,8 +83,8 @@ def prepare_finetune(model: PPO, reset_critic: bool, init_log_std: float | None)
         policy.optimizer.state.clear()  # stale Adam moments for the changed parameters
 
 
-def main() -> None:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
     if args.torch_threads:
         torch.set_num_threads(args.torch_threads)
     finetune = args.init_from is not None

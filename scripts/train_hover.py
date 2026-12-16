@@ -10,19 +10,14 @@ Examples
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 import time
 from pathlib import Path
 
-# On Windows, NumPy and SciPy each load their own OpenBLAS, which commits ~30 MB
-# per thread up front: ~1 GB per process on a 16-thread CPU. With --subproc every
-# worker pays that, and once the system's commit limit is hit PyBullet dies with
-# an uncaught C++ exception (seen here as EOFError). The envs do no heavy linear
-# algebra, so one BLAS thread is enough. This must run before NumPy is imported;
-# the workers inherit it. PyTorch's own threading is not affected.
-if sys.platform == "win32":
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# Must run before NumPy is imported: one OpenBLAS thread per process on Windows
+# (keeps --subproc workers small; see quadrl/_platform.py).
+from quadrl._platform import limit_blas_threads
+
+limit_blas_threads()
 
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import EvalCallback
@@ -32,19 +27,19 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from quadrl.envs import HoverEnv
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--timesteps", type=int, default=1_000_000)
-    p.add_argument("--n-envs", type=int, default=8)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--timesteps", type=int, default=1_000_000, help="total environment steps")
+    p.add_argument("--n-envs", type=int, default=8, help="parallel training environments")
+    p.add_argument("--seed", type=int, default=0, help="random seed (envs, policy initialisation)")
     p.add_argument("--subproc", action="store_true", help="run envs in subprocesses (faster on multi-core)")
-    p.add_argument("--out", type=Path, default=Path("results"))
+    p.add_argument("--out", type=Path, default=Path("results"), help="output directory")
     p.add_argument("--device", default="cpu", help="PPO with an MLP is usually fastest on CPU")
-    return p.parse_args()
+    return p.parse_args(argv)
 
 
-def main() -> None:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
     run_dir = args.out / f"hover_ppo_{time.strftime('%Y%m%d-%H%M%S')}"
     run_dir.mkdir(parents=True, exist_ok=True)
 

@@ -84,17 +84,17 @@ def summarise(rows: list[dict]) -> dict:
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("models", nargs="+", help="model zips, optionally as label=path")
-    ap.add_argument("--dr-episodes", type=int, default=40)
-    ap.add_argument("--nominal-episodes", type=int, default=10)
-    ap.add_argument("--episode-len", type=float, default=15.0)
-    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--dr-episodes", type=int, default=40, help="randomised episodes per model")
+    ap.add_argument("--nominal-episodes", type=int, default=10, help="nominal-dynamics episodes per model")
+    ap.add_argument("--episode-len", type=float, default=15.0, help="episode length [s]")
+    ap.add_argument("--workers", type=int, default=4, help="parallel worker processes")
     ap.add_argument("--chunk", type=int, default=10, help="episodes per job")
     ap.add_argument("--ema", type=float, default=None, help="fly the policies through a low-pass with this alpha")
-    ap.add_argument("--out", type=Path, default=Path("results/eval_robust.json"))
-    args = ap.parse_args()
+    ap.add_argument("--out", type=Path, default=Path("results/eval_robust.json"), help="output JSON")
+    args = ap.parse_args(argv)
 
     models = []
     for m in args.models:

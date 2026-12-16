@@ -212,18 +212,18 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
     plt.close(fig)
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ft", type=Path, required=True, help="fine-tune run dir (has evaluations.npz)")
     p.add_argument("--scratch", type=Path, default=None, help="from-scratch run dir")
     p.add_argument(
         "--hover", type=Path, default=Path("models/hover_ppo.zip"), help="hover model for the zero-shot reference line"
     )
-    p.add_argument("--summary", type=Path, default=Path("results/waypoint_eval.json"))
-    p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"))
+    p.add_argument("--summary", type=Path, default=Path("results/waypoint_eval.json"), help="evaluation summary JSON")
+    p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"), help="trajectory directory")
     p.add_argument("--seed", type=int, default=None, help="flight to plot (default: first completed one)")
-    p.add_argument("--out", type=Path, default=Path("docs/figures"))
-    args = p.parse_args()
+    p.add_argument("--out", type=Path, default=Path("docs/figures"), help="output directory for the figures")
+    args = p.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
 
     summary = json.loads(args.summary.read_text()) if args.summary.exists() else {}

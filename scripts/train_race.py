@@ -24,14 +24,14 @@ with ``scripts/eval_race.py --select`` (>= 20 episodes), not the callback's
 from __future__ import annotations
 
 import argparse
-import os
-import sys
 import time
 from pathlib import Path
 
-# See train_hover.py: one OpenBLAS thread per process on Windows, set before NumPy loads.
-if sys.platform == "win32":
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+# Must run before NumPy is imported: one OpenBLAS thread per process on Windows
+# (keeps --subproc workers small; see quadrl/_platform.py).
+from quadrl._platform import limit_blas_threads
+
+limit_blas_threads()
 
 import numpy as np
 import torch
@@ -135,38 +135,50 @@ def env_class(no_dr: bool):
     return GateRaceEnv if no_dr else randomized(GateRaceEnv)
 
 
-def parse_args(argv=None):
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--timesteps", type=int, default=4_000_000)
-    p.add_argument("--n-envs", type=int, default=8)
-    p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--subproc", action="store_true")
-    p.add_argument("--out", type=Path, default=Path("results"))
-    p.add_argument("--name", default=None)
-    p.add_argument("--device", default="cpu")
-    p.add_argument("--torch-threads", type=int, default=1)
+    p.add_argument("--timesteps", type=int, default=4_000_000, help="total environment steps")
+    p.add_argument("--n-envs", type=int, default=8, help="parallel training environments")
+    p.add_argument("--seed", type=int, default=0, help="random seed (envs, policy initialisation)")
+    p.add_argument("--subproc", action="store_true", help="run envs in subprocesses (faster on multi-core)")
+    p.add_argument("--out", type=Path, default=Path("results"), help="output directory")
+    p.add_argument("--name", default=None, help="run directory name prefix")
+    p.add_argument("--device", default="cpu", help="torch device; PPO with an MLP is usually fastest on CPU")
+    p.add_argument("--torch-threads", type=int, default=1, help="torch.set_num_threads")
     p.add_argument("--init-from", type=Path, default=None, help="warm start from this (hover) PPO .zip")
     p.add_argument("--reset-critic", action="store_true", help="warm start: re-initialise the value network")
     p.add_argument("--init-log-std", type=float, default=None, help="warm start: raise log std to at least this")
     p.add_argument("--learning-rate", type=float, default=None, help="default 2e-4 warm start, 3e-4 scratch")
-    p.add_argument("--rollout-size", type=int, default=4096)
-    p.add_argument("--batch-size", type=int, default=512)
-    p.add_argument("--tracks", nargs="+", default=["circle", "figure8"])
-    p.add_argument("--laps", type=int, default=2)
-    p.add_argument("--episode-sec", type=float, default=25.0)
+    p.add_argument("--rollout-size", type=int, default=4096, help="samples per PPO update (all envs together)")
+    p.add_argument("--batch-size", type=int, default=512, help="PPO minibatch size")
+    p.add_argument(
+        "--tracks",
+        nargs="+",
+        default=["circle", "figure8"],
+        help="tracks to sample from, one per episode (circle, figure8)",
+    )
+    p.add_argument("--laps", type=int, default=2, help="laps per race")
+    p.add_argument("--episode-sec", type=float, default=25.0, help="episode time limit [s]")
     p.add_argument("--jitter-pos", type=float, default=0.15, help="gate position jitter [m] at full curriculum")
     p.add_argument("--jitter-yaw", type=float, default=0.25, help="gate yaw jitter [rad] at full curriculum")
     p.add_argument("--no-dr", action="store_true", help="train on nominal dynamics")
-    p.add_argument("--curriculum-frac", type=float, default=0.3)
-    p.add_argument("--curriculum-start", type=float, default=0.0)
+    p.add_argument(
+        "--curriculum-frac",
+        type=float,
+        default=0.3,
+        help="fraction of training over which jitter and randomisation widen to full",
+    )
+    p.add_argument("--curriculum-start", type=float, default=0.0, help="initial curriculum level (0 = nominal)")
     p.add_argument("--smooth-ramp-frac", type=float, default=None, help="default 0 warm start, 0.25 scratch")
-    p.add_argument("--smooth-ramp-start", type=float, default=0.0)
-    p.add_argument("--eval-freq", type=int, default=100_000)
-    p.add_argument("--checkpoint-freq", type=int, default=250_000)
+    p.add_argument("--smooth-ramp-start", type=float, default=0.0, help="initial multiplier of the smoothness shaping")
+    p.add_argument("--eval-freq", type=int, default=100_000, help="evaluate every N total steps")
+    p.add_argument(
+        "--checkpoint-freq", type=int, default=250_000, help="save a checkpoint every N total steps (0 = off)"
+    )
     return p.parse_args(argv)
 
 
-def main(argv=None) -> Path:
+def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
     torch.set_num_threads(args.torch_threads)
     warm = args.init_from is not None

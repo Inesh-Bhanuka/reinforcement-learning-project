@@ -41,21 +41,11 @@ import numpy as np
 
 from quadrl.baselines import FullAuthorityHoverEnv, PIDController
 from quadrl.envs import HoverEnv, RobustHoverEnv
+from quadrl.plotting import TEXT, TEXT2, style_axes, use_style
 from quadrl.rollout import PPOController, run_episode, save_trajectory, tracking_metrics
 
 # Fixed series colours and text inks (project style).
 COLORS = {"PPO": "#257de0", "PID": "#f47230", "PID (full authority)": "#00b894"}
-TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
-
-
-def style_axes(ax) -> None:
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.spines[["left", "bottom"]].set_color("#bbbbbb")
-    ax.tick_params(colors=TEXT2, labelsize=9)
-    ax.yaxis.grid(True, color=GRID, linewidth=0.8)
-    ax.set_axisbelow(True)
-    ax.xaxis.label.set_color(TEXT)
-    ax.yaxis.label.set_color(TEXT)
 
 
 def fmt(values, scale=1.0, digits=1) -> str:
@@ -79,18 +69,18 @@ def summary_row(name: str, metrics: list[dict], pct: bool = False) -> str:
     )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", default="models/hover_ppo.zip")
-    ap.add_argument("--seeds", type=int, default=20)
-    ap.add_argument("--episode-len", type=float, default=15.0)
-    ap.add_argument("--out", default="results")
+    ap.add_argument("--model", default="models/hover_ppo.zip", help="PPO policy (.zip) to evaluate")
+    ap.add_argument("--seeds", type=int, default=20, help="number of seeds (episodes) per controller")
+    ap.add_argument("--episode-len", type=float, default=15.0, help="episode length [s]")
+    ap.add_argument("--out", default="results", help="output directory (tables, figure, trajectories)")
     ap.add_argument("--robust-model", default=None, help="also evaluate this RobustHoverEnv PPO policy (Phase 3)")
     ap.add_argument(
         "--smooth-model", default=None, help="with --robust-model: also evaluate the smoothness-shaped policy"
     )
     ap.add_argument("--json", default=None, help="also write the per-episode metrics of every controller here")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     out = Path(args.out)
     seeds = list(range(args.seeds))
 
@@ -189,7 +179,7 @@ def main() -> None:
     d0 = {i: np.linalg.norm(trajs["PPO"][i]["pos"][0] - trajs["PPO"][i]["target"][0]) for i in ok_seeds}
     rep = sorted(ok_seeds, key=lambda i: d0[i])[len(ok_seeds) // 2]
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": TEXT})
+    use_style()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.2), gridspec_kw={"width_ratios": [1.6, 1]})
     for label in plot_labels:
         t = trajs[label][rep]

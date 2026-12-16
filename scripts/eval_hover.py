@@ -13,12 +13,12 @@ from stable_baselines3 import PPO
 from quadrl.envs import HoverEnv
 
 
-def main() -> None:
-    p = argparse.ArgumentParser()
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("model", help="path to a saved PPO .zip")
-    p.add_argument("--episodes", type=int, default=5)
+    p.add_argument("--episodes", type=int, default=5, help="episodes (seeds 0..N-1)")
     p.add_argument("--gui", action="store_true", help="open the PyBullet viewer")
-    args = p.parse_args()
+    args = p.parse_args(argv)
 
     env = HoverEnv(gui=args.gui)
     model = PPO.load(args.model, device="cpu")

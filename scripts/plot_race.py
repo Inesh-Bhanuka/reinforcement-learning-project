@@ -181,12 +181,24 @@ def lap_times_figure(eval_json: Path, out: Path) -> None:
     plt.close(fig)
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--curve-ft", type=Path, default=ROOT / "results/race_curve_ft.json")
-    ap.add_argument("--curve-scratch", type=Path, default=ROOT / "results/race_curve_scratch.json")
-    ap.add_argument("--eval-json", type=Path, default=ROOT / "results/race_eval.json")
-    ap.add_argument("--traj-dir", type=Path, default=ROOT / "results/trajectories")
+    ap.add_argument(
+        "--curve-ft",
+        type=Path,
+        default=ROOT / "results/race_curve_ft.json",
+        help="learning-curve JSON of the fine-tuned racer (eval_race.py --curve)",
+    )
+    ap.add_argument(
+        "--curve-scratch",
+        type=Path,
+        default=ROOT / "results/race_curve_scratch.json",
+        help="learning-curve JSON of the from-scratch racer",
+    )
+    ap.add_argument(
+        "--eval-json", type=Path, default=ROOT / "results/race_eval.json", help="race evaluation JSON (eval_race.py)"
+    )
+    ap.add_argument("--traj-dir", type=Path, default=ROOT / "results/trajectories", help="trajectory directory")
     args = ap.parse_args(argv)
     FIG.mkdir(parents=True, exist_ok=True)
     if args.curve_ft.exists():
