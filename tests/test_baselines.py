@@ -1,3 +1,5 @@
+"""PID baselines, full-authority envs and domain randomisation."""
+
 import numpy as np
 import pybullet as p
 import pytest

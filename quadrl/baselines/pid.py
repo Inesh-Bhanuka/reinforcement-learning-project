@@ -39,7 +39,7 @@ randomisation it relies on its integral term, like a real flight controller.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from gym_pybullet_drones.control.DSLPIDControl import DSLPIDControl
@@ -116,7 +116,7 @@ class PIDController:
     def reset(self) -> None:
         self.pid.reset()
 
-    def act(self, obs: np.ndarray, env) -> np.ndarray:
+    def act(self, obs: np.ndarray, env: Any) -> np.ndarray:
         if not self.clip and not getattr(env, "FULL_AUTHORITY", False):
             raise ValueError(
                 "PIDController(clip=False) needs an env built with full_authority(); "

@@ -65,7 +65,7 @@ class HoverEnv(BaseRLAviary):
         lo, hi = self.START_BOX[:, 0], self.START_BOX[:, 1]
         return rng.uniform(lo, hi).reshape(1, 3)
 
-    def reset(self, seed: int | None = None, options: dict | None = None):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[np.ndarray, dict]:
         if seed is not None:
             self._start_rng = np.random.default_rng(seed)
         self.INIT_XYZS = self._sample_start(self._start_rng)

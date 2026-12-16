@@ -15,6 +15,9 @@ policies in this project).
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import torch
 
 
@@ -36,12 +39,12 @@ def expand_state_dict(old: dict, new: dict) -> dict:
     return out
 
 
-def expand_policy_obs(old_policy, new_policy) -> None:
+def expand_policy_obs(old_policy: torch.nn.Module, new_policy: torch.nn.Module) -> None:
     """Load ``old_policy``'s weights into ``new_policy`` (in place), zero-initialising new input columns."""
     new_policy.load_state_dict(expand_state_dict(old_policy.state_dict(), new_policy.state_dict()))
 
 
-def warm_start_ppo(old_path, env, **ppo_kwargs):
+def warm_start_ppo(old_path: str | Path, env: Any, **ppo_kwargs: Any) -> Any:
     """New ``PPO`` for ``env`` with the architecture of the saved model at ``old_path`` and its weights.
 
     ``ppo_kwargs`` are passed to ``PPO`` (learning rate, n_steps, ...). The policy's

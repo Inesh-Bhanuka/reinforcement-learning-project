@@ -253,7 +253,7 @@ class RandomizationMixin(_EnvBase):
         self.randomization = cfg
 
     # ------------------------------------------------------------------ reset
-    def reset(self, seed: int | None = None, options: dict | None = None):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[np.ndarray, dict]:
         if seed is not None:
             self._dr_rng = np.random.default_rng((seed, _SEED_SALT))
         self.dr_params = sample_params(self.randomization, self._dr_rng, self.M)

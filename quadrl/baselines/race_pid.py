@@ -28,6 +28,7 @@ RPMs are converted to the env's normalised action and clipped to [-1, 1], i.e.
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import numpy as np
 import pybullet as p
@@ -188,7 +189,7 @@ class RacePIDController:
                 best, best_s = dist, s
         return max(self.s, best_s)
 
-    def act(self, obs, env) -> np.ndarray:
+    def act(self, obs: np.ndarray, env: Any) -> np.ndarray:
         st = env._getDroneStateVector(0)
         pos = st[0:3]
         if self.path is None:

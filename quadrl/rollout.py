@@ -27,11 +27,13 @@ import numpy as np
 
 
 class Controller(Protocol):
+    """Anything that can fly an env: ``reset()`` per episode, ``act(obs, env)`` per control step."""
+
     name: str
 
     def reset(self) -> None: ...
 
-    def act(self, obs: np.ndarray, env) -> np.ndarray: ...
+    def act(self, obs: np.ndarray, env: Any) -> np.ndarray: ...
 
 
 class PPOController:
@@ -46,12 +48,14 @@ class PPOController:
     def reset(self) -> None:
         pass
 
-    def act(self, obs, env):
+    def act(self, obs: np.ndarray, env: Any) -> np.ndarray:
         action, _ = self.model.predict(obs, deterministic=True)
         return action
 
 
-def run_episode(env, controller: Controller, seed: int | None = None, max_steps: int | None = None) -> dict:
+def run_episode(
+    env: Any, controller: Controller, seed: int | None = None, max_steps: int | None = None
+) -> dict[str, Any]:
     """Roll out one episode and return a trajectory dict (see module docstring)."""
     obs, info = env.reset(seed=seed)
     controller.reset()

@@ -1,3 +1,5 @@
+"""Robust envs: wider authority, error integral, motor model, curriculum, training smoke test."""
+
 import json
 import subprocess
 import sys

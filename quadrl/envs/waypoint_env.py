@@ -129,7 +129,7 @@ class WaypointEnv(HoverEnv):
         self._step_bonus = 0.0
         self._pending_update = False
 
-    def reset(self, seed: int | None = None, options: dict | None = None):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[np.ndarray, dict]:
         if seed is not None:
             self._start_rng = np.random.default_rng(seed)
         self.INIT_XYZS = self._sample_start(self._start_rng)
@@ -140,7 +140,7 @@ class WaypointEnv(HoverEnv):
         # Skip HoverEnv.reset (it would resample the start); go straight to the base class.
         return BaseRLAviary.reset(self, seed=seed, options=options)
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         # The base step computes obs -> reward -> terminated -> truncated -> info.
         # Updating the course at the start of _computeObs means the observation
         # already points at the new waypoint and the reward sees this step's events.

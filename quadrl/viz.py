@@ -7,6 +7,7 @@ described in :mod:`quadrl.rollout`.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +36,7 @@ def color_for(i: int) -> str:
     return PALETTE[i % len(PALETTE)]
 
 
-def load_many(paths) -> list[dict]:
+def load_many(paths: Iterable[str | Path]) -> list[dict]:
     """Load trajectories, expanding directories to their ``*.npz`` files (sorted)."""
     out = []
     for p in paths:

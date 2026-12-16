@@ -1,3 +1,5 @@
+"""Gate racing: track geometry, gate crossing, race env, warm start and the PID racer."""
+
 import numpy as np
 import pybullet as p
 import pytest

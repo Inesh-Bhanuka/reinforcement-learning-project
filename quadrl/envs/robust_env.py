@@ -135,14 +135,14 @@ class ErrorIntegralMixin(_EnvBase):
         return 3 * int(self.INTEGRAL_OBS) + 3 * self.ERROR_HISTORY
 
     # ------------------------------------------------------------------ hooks
-    def reset(self, seed: int | None = None, options: dict | None = None):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[np.ndarray, dict]:
         self.err_integral = np.zeros(3)
         self._err_hist.clear()
         self._last_target = None
         self._integrate_pending = False
         return super().reset(seed=seed, options=options)
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         self._integrate_pending = True  # update the integral once, in this step's _computeObs
         return super().step(action)
 

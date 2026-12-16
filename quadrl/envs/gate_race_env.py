@@ -83,6 +83,7 @@ import numpy as np
 from gym_pybullet_drones.envs.BaseRLAviary import BaseRLAviary
 from gym_pybullet_drones.utils.enums import DroneModel, Physics
 from gymnasium import spaces
+from numpy.typing import ArrayLike
 
 from quadrl.envs.hover_env import HoverEnv
 from quadrl.envs.robust_env import (
@@ -146,10 +147,13 @@ TRACKS: dict[str, list[dict]] = {
 
 
 def gate_normal(yaw: float) -> np.ndarray:
+    """Unit normal of a gate with heading ``yaw``: the direction it is passed in."""
     return np.array([np.cos(yaw), np.sin(yaw), 0.0])
 
 
-def gate_crossing(p0, p1, gate: dict, drone_radius: float = 0.0, frame_width: float = 0.04):
+def gate_crossing(
+    p0: ArrayLike, p1: ArrayLike, gate: dict, drone_radius: float = 0.0, frame_width: float = 0.04
+) -> tuple[str | None, int]:
     """Classify the segment ``p0 -> p1`` against one gate.
 
     Returns ``(kind, direction)``: ``kind`` is ``None`` (plane not crossed, or crossed
@@ -311,7 +315,7 @@ class GateRaceBase(HoverEnv):
         k = min(k, self.gates_total - 1)
         return self.gates[k % len(self.gates)]
 
-    def reset(self, seed: int | None = None, options: dict | None = None):
+    def reset(self, seed: int | None = None, options: dict | None = None) -> tuple[np.ndarray, dict]:
         if seed is not None:
             self._start_rng = np.random.default_rng(seed)
             self._track_rng = np.random.default_rng((seed, 0x6A7E))
@@ -323,7 +327,7 @@ class GateRaceBase(HoverEnv):
         self._prev_dist = float(np.linalg.norm(self.TARGET_POS - self._prev_pos))
         return BaseRLAviary.reset(self, seed=seed, options=options)
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         self._pending_update = True
         return super().step(action)
 
@@ -333,7 +337,7 @@ class GateRaceBase(HoverEnv):
         self._ctrl_steps += 1
         self._step_bonus = 0.0
         dist = float(np.linalg.norm(self.TARGET_POS - pos))
-        assert self._prev_dist is not None, "call reset() before step()"
+        assert self._prev_dist is not None and self._prev_pos is not None, "call reset() before step()"
         self._step_progress = self._prev_dist - dist
         if not self.finished:
             nxt = self.gate_idx % len(self.gates)

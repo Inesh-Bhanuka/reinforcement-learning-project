@@ -1,3 +1,5 @@
+"""WaypointEnv: course sampling, waypoint advance rules and rewards."""
+
 import numpy as np
 import pybullet as p
 from gymnasium.utils.env_checker import check_env

@@ -1,3 +1,5 @@
+"""HoverEnv: Gymnasium API compliance and basic dynamics."""
+
 import numpy as np
 from gymnasium.utils.env_checker import check_env
 

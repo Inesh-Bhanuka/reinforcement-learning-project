@@ -1,3 +1,5 @@
+"""Formatting and aggregation helpers of scripts/aggregate_seeds.py."""
+
 import importlib.util
 from pathlib import Path
 
