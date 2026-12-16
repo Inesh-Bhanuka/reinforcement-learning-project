@@ -142,8 +142,8 @@ def trajectory_figure(trajs: list[tuple[str, dict, str]], out: Path) -> None:
     ax_d.axhline(r, color=TEXT, linewidth=1, linestyle=":")
     ax_d.set_ylim(bottom=0)
     ax_d.set_xlim(0, max(tr["t"][-1] for _, tr, _ in trajs) * 1.01)
-    ax_d.annotate("reach radius", (ax_d.get_xlim()[1], r), textcoords="offset points", xytext=(-2, -3),
-                  ha="right", va="top", color=SECONDARY, fontsize=8.5, bbox=LABEL_BOX)
+    ax_d.annotate("reach radius", (0, r), textcoords="offset points", xytext=(3, -3),
+                  ha="left", va="top", color=SECONDARY, fontsize=8.5, bbox=LABEL_BOX)
     ax_d.set_xlabel("time [s]")
     ax_d.set_ylabel("dist. to waypoint [m]")
 
