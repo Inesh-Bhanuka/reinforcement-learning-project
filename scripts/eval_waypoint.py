@@ -5,7 +5,7 @@ mean tracking error to the active waypoint, crash rate. Trajectories are saved
 as results/trajectories/<label>_seed<N>.npz (see quadrl.rollout) and a summary
 as results/waypoint_eval.json.
 
-    python scripts/eval_waypoint.py                                   # fine-tuned + hover zero-shot
+    python scripts/eval_waypoint.py                                   # fine-tuned, scratch, hover zero-shot
     python scripts/eval_waypoint.py --model scratch=results/<run>/best_model.zip --seeds 20
 """
 
@@ -20,7 +20,11 @@ import numpy as np
 from quadrl.envs import WaypointEnv
 from quadrl.rollout import PPOController, run_episode, save_trajectory
 
-DEFAULT_MODELS = ["waypoint_ppo=models/waypoint_ppo.zip", "hover_zeroshot=models/hover_ppo.zip"]
+DEFAULT_MODELS = [
+    "waypoint_ppo=models/waypoint_ppo.zip",
+    "scratch=models/waypoint_scratch_ppo.zip",
+    "hover_zeroshot=models/hover_ppo.zip",
+]
 
 
 def course_metrics(traj: dict) -> dict:
@@ -67,7 +71,7 @@ def summarise(rows: list[dict]) -> dict:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", action="append", default=None, metavar="LABEL=PATH",
-                   help="model to evaluate (repeatable); default: fine-tuned and hover zero-shot")
+                   help="model to evaluate (repeatable); default: fine-tuned, from scratch, hover zero-shot")
     p.add_argument("--seeds", type=int, default=20, help="evaluate seeds 0..N-1")
     p.add_argument("--mode", choices=["reach", "timed"], default="reach")
     p.add_argument("--traj-dir", type=Path, default=Path("results/trajectories"))
